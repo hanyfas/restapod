@@ -13,6 +13,7 @@ export const widgetCatalog: WidgetKind[] = [
   { type: 'whatsapp', label: 'WhatsApp', hint: 'Open a WhatsApp chat' },
   { type: 'photo', label: 'Send a photo', hint: 'Upload a picture' },
   { type: 'video', label: 'Send a video', hint: 'Upload a video' },
+  { type: 'voice', label: 'Send a voice message', hint: 'Record a short voice note' },
   { type: 'cloud_command', label: 'Switch', hint: 'Send a cloud command' },
   { type: 'chat', label: 'Chat', hint: 'Open a live conversation' },
 ]

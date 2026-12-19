@@ -44,7 +44,7 @@ service cloud.firestore {
 
     function validInbox() {
       return request.resource.data.keys().hasOnly(['type', 'callerId', 'callerName', 'text', 'mediaPath', 'mediaUrl', 'callStatus', 'command', 'callId', 'createdAt', 'read'])
-        && request.resource.data.type in ['text', 'photo', 'video', 'call', 'command']
+        && request.resource.data.type in ['text', 'photo', 'video', 'voice', 'call', 'command']
         && request.resource.data.callerName is string
         && request.resource.data.callerName.size() > 0
         && request.resource.data.callerName.size() < 80
@@ -74,7 +74,7 @@ service cloud.firestore {
     function visitorInbox(pageId) {
       return (request.resource.data.type == 'text' && request.resource.data.text.size() > 0)
         || (
-          request.resource.data.type in ['photo', 'video']
+          request.resource.data.type in ['photo', 'video', 'voice']
           && request.resource.data.mediaUrl.size() > 0
           && request.resource.data.mediaPath.matches('^inbox/' + pageId + '/' + request.auth.uid + '/.+')
         )

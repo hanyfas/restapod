@@ -25,7 +25,7 @@ export async function sendTextMessage(note: VisitorNote, text: string) {
 
 export async function sendMediaMessage(
   note: VisitorNote,
-  kind: 'photo' | 'video',
+  kind: 'photo' | 'video' | 'voice',
   media: { mediaPath: string; mediaUrl: string },
   caption: string,
 ) {

@@ -22,29 +22,30 @@ export function InboxPage() {
 
   return (
     <div data-testid="inbox">
-      <h1 className="mb-5 font-display text-5xl text-stone-50">Inbox</h1>
+      <h1 className="mb-4 font-display text-4xl text-stone-50 sm:mb-5 sm:text-5xl">Inbox</h1>
       {items.length === 0 && <p className="text-stone-300">Nothing has arrived yet.</p>}
       <ul className="flex flex-col gap-3">
         {items.map((item) => (
-          <li key={item.id} className="rounded-[1.5rem] bg-stone-900 p-5 text-stone-100" data-testid="inbox-item">
-            <div className="flex items-start justify-between gap-3">
-              <div>
+          <li key={item.id} className="rounded-[1.5rem] bg-stone-900 p-4 text-stone-100 sm:p-5" data-testid="inbox-item">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
                 <p className="text-sm text-stone-400">{item.callerName} · {labelFor(item.type)}</p>
-                {item.text && <p className="mt-2 whitespace-pre-wrap">{item.text}</p>}
+                {item.text && <p className="mt-2 whitespace-pre-wrap break-words">{item.text}</p>}
                 {item.command && <p className="mt-2 text-sm text-orange-200">Command: {item.command}</p>}
               </div>
               {!item.read && (
                 <button
                   type="button"
-                  className="rounded-full bg-stone-100 px-3 py-1 text-xs text-stone-950"
+                  className="self-start rounded-full bg-stone-100 px-3 py-2 text-xs text-stone-950"
                   onClick={() => void updateDoc(doc(db, 'pages', user!.uid, 'inbox', item.id), { read: true })}
                 >
                   Mark read
                 </button>
               )}
             </div>
-            {item.type === 'photo' && item.mediaUrl && <img src={item.mediaUrl} alt="" className="mt-3 max-h-80 rounded-2xl object-cover" />}
+            {item.type === 'photo' && item.mediaUrl && <img src={item.mediaUrl} alt="" className="mt-3 max-h-80 w-full rounded-2xl object-cover" />}
             {item.type === 'video' && item.mediaUrl && <video src={item.mediaUrl} controls className="mt-3 max-h-80 w-full rounded-2xl" />}
+            {item.type === 'voice' && item.mediaUrl && <audio src={item.mediaUrl} controls className="mt-3 w-full" data-testid="inbox-voice" />}
           </li>
         ))}
       </ul>
@@ -60,6 +61,8 @@ function labelFor(type: InboxItem['type']) {
       return 'Photo'
     case 'video':
       return 'Video'
+    case 'voice':
+      return 'Voice message'
     case 'call':
       return 'Call'
     case 'command':

@@ -37,6 +37,8 @@ export interface CallSession {
   callerName: string
   localStream: MediaStream | null
   remoteStream: MediaStream | null
+  micMuted: boolean
+  cameraOff: boolean
   info: string
   error: string
 }
@@ -61,7 +63,8 @@ interface StartCallInput {
 interface CallContextValue {
   session: CallSession
   startCall: (input: StartCallInput) => Promise<void>
-  answerCall: () => Promise<void>
+  answerCall: (options?: { camera?: boolean }) => Promise<void>
+  toggleMic: () => Promise<void>
   declineCall: () => Promise<void>
   hangUp: () => Promise<void>
   startPresence: (pageId: string) => void
@@ -76,6 +79,8 @@ const emptySession: CallSession = {
   callerName: '',
   localStream: null,
   remoteStream: null,
+  micMuted: false,
+  cameraOff: false,
   info: '',
   error: '',
 }
@@ -110,6 +115,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const presenceGen = useRef(0)
   const finishRef = useRef<(status: 'ended' | 'missed' | 'declined', info: string) => Promise<void>>(async () => {})
   const sessionCallId = useRef<string | null>(null)
+  const micMutedRef = useRef(false)
   sessionCallId.current = session.callId
 
   const flushPresence = useCallback(async () => {
@@ -251,6 +257,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         return
       }
       phaseRef.current = 'outgoing'
+      micMutedRef.current = false
       unlockRing()
       startRing('outgoing')
       live.current.role = 'caller'
@@ -303,9 +310,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [createPeer, listenToCall, releasePeer],
   )
 
-  const answerCall = useCallback(async () => {
+  const answerCall = useCallback(async (options?: { camera?: boolean }) => {
     const callId = live.current.callId
     if (!callId || phaseRef.current !== 'incoming') return
+    const withCamera = options?.camera !== false
+    micMutedRef.current = false
     phaseRef.current = 'connecting'
     setSession((current) => ({ ...current, phase: 'connecting', info: 'Connecting…', error: '' }))
     try {
@@ -320,8 +329,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const peer = createPeer()
       live.current.peer = peer
       live.current.media = data.media
-      const localStream = await peer.openMedia(data.media === 'video', normalizeVideoQuality(data.videoQuality))
-      setSession((current) => ({ ...current, media: data.media, localStream }))
+      const cameraOn = data.media === 'video' && withCamera
+      const localStream = await peer.openMedia(cameraOn, normalizeVideoQuality(data.videoQuality))
+      setSession((current) => ({
+        ...current,
+        media: data.media,
+        localStream,
+        micMuted: false,
+        cameraOff: data.media === 'video' && !cameraOn,
+      }))
       await updateDoc(doc(db, 'calls', callId), { status: 'active' })
       listenToCall(callId)
       presenceStatus.current = 'busy'
@@ -361,6 +377,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }
   }, [createPeer, flushPresence, listenToCall])
 
+  const toggleMic = useCallback(async () => {
+    const peer = live.current.peer
+    if (!peer || phaseRef.current === 'idle' || phaseRef.current === 'ending' || phaseRef.current === 'incoming') return
+    const muted = !micMutedRef.current
+    micMutedRef.current = muted
+    await peer.setMicrophoneMuted(muted)
+    setSession((current) => ({ ...current, micMuted: muted }))
+  }, [])
+
   const declineCall = useCallback(async () => {
     await finish('declined', 'Call declined')
   }, [finish])
@@ -373,7 +398,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const unlock = () => unlockRing()
     window.addEventListener('pointerdown', unlock)
-    return () => window.removeEventListener('pointerdown', unlock)
+    window.addEventListener('touchstart', unlock)
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('touchstart', unlock)
+    }
   }, [])
 
   useEffect(() => {
@@ -436,6 +465,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     session,
     startCall,
     answerCall,
+    toggleMic,
     declineCall,
     hangUp,
     startPresence,
@@ -445,7 +475,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
   return (
     <CallContext.Provider value={value}>
       {children}
-      <CallStage session={session} onHangUp={() => void hangUp()} onAnswer={() => void answerCall()} onDecline={() => void declineCall()} />
+      <CallStage
+        session={session}
+        onHangUp={() => void hangUp()}
+        onAnswer={(camera) => void answerCall({ camera })}
+        onToggleMic={() => void toggleMic()}
+        onDecline={() => void declineCall()}
+      />
     </CallContext.Provider>
   )
 }

@@ -1,4 +1,5 @@
 import type { CallSession } from '../call/CallProvider'
+import { Phone, PhoneOff, Video } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 function StreamMedia({ stream, muted, cover }: { stream: MediaStream | null; muted?: boolean; cover?: boolean }) {
@@ -24,40 +25,65 @@ function StreamMedia({ stream, muted, cover }: { stream: MediaStream | null; mut
 interface CallStageProps {
   session: CallSession
   onHangUp: () => void
-  onAnswer: () => void
+  onAnswer: (camera: boolean) => void
+  onToggleMic: () => void
   onDecline: () => void
 }
 
-export function CallStage({ session, onHangUp, onAnswer, onDecline }: CallStageProps) {
+export function CallStage({ session, onHangUp, onAnswer, onToggleMic, onDecline }: CallStageProps) {
   const showStage = session.phase === 'outgoing' || session.phase === 'connecting' || session.phase === 'active' || session.phase === 'ending'
   const videoCall = session.media === 'video'
+  const localVideo = Boolean(session.localStream?.getVideoTracks().length)
   return (
     <>
       {session.phase === 'incoming' && (
-        <div className="fixed inset-x-0 bottom-0 z-40 p-4" data-testid="call-banner">
-          <div className="mx-auto flex max-w-lg items-center justify-between gap-3 rounded-3xl bg-stone-950 px-4 py-4 text-stone-50 shadow-2xl">
-            <div>
+        <div className="fixed inset-x-0 bottom-0 z-40 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4" data-testid="call-banner">
+          <div className="mx-auto flex max-w-lg flex-col gap-3 rounded-3xl bg-stone-950 px-4 py-4 text-stone-50 shadow-2xl">
+            <div className="min-w-0">
               <p className="text-xs uppercase tracking-wide text-stone-400">{videoCall ? 'Video call' : 'Audio call'}</p>
-              <p className="font-medium">{session.callerName || 'Visitor'}</p>
+              <p className="truncate font-medium">{session.callerName || 'Visitor'}</p>
             </div>
-            <div className="flex gap-2">
-              <button type="button" className="rounded-full bg-stone-800 px-4 py-2" data-testid="call-decline" onClick={onDecline}>
-                Decline
+            <div className="flex items-center justify-center gap-4">
+              <button
+                type="button"
+                className="grid size-14 place-items-center rounded-full bg-red-600 text-white"
+                data-testid="call-decline"
+                aria-label="Decline"
+                onClick={onDecline}
+              >
+                <PhoneOff size={24} />
               </button>
-              <button type="button" className="rounded-full bg-emerald-600 px-4 py-2" data-testid="call-answer" onClick={onAnswer}>
-                Answer
+              {videoCall && (
+                <button
+                  type="button"
+                  className="grid size-14 place-items-center rounded-full bg-stone-100 text-stone-950"
+                  data-testid="call-answer-audio"
+                  aria-label="Answer without video"
+                  onClick={() => onAnswer(false)}
+                >
+                  <Phone size={24} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="grid size-14 place-items-center rounded-full bg-emerald-600 text-white"
+                data-testid="call-answer"
+                aria-label={videoCall ? 'Answer with video' : 'Answer'}
+                onClick={() => onAnswer(true)}
+              >
+                {videoCall ? <Video size={24} /> : <Phone size={24} />}
               </button>
             </div>
           </div>
         </div>
       )}
       {showStage && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-stone-950/95 p-4 text-stone-50" data-testid="call-stage">
-          <div className="flex w-full min-w-0 max-w-md flex-col items-center gap-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-stone-950/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-stone-50 sm:p-4" data-testid="call-stage">
+          <div className="flex w-full min-w-0 max-w-md flex-col items-center gap-4 sm:gap-5">
             <p data-testid="call-phase" className="text-sm uppercase tracking-[0.2em] text-stone-300">
               {session.info || 'Call'}
             </p>
-            <div className="relative aspect-[3/4] w-full min-w-0 overflow-hidden rounded-[2rem] bg-stone-900">
+            <div className="relative aspect-[3/4] max-h-[min(70dvh,640px)] w-full min-w-0 overflow-hidden rounded-[2rem] bg-stone-900">
               {session.remoteStream && <StreamMedia stream={session.remoteStream} cover />}
               {!videoCall && (
                 <div className="absolute inset-0 z-10 grid place-items-center bg-stone-900 text-center">
@@ -67,24 +93,43 @@ export function CallStage({ session, onHangUp, onAnswer, onDecline }: CallStageP
                   </div>
                 </div>
               )}
-              {videoCall && session.localStream && (
+              {videoCall && localVideo && (
                 <div className="absolute right-4 bottom-4 z-10 h-28 w-20">
                   <div className="relative h-full w-full overflow-hidden rounded-2xl border border-white/30">
                     <StreamMedia stream={session.localStream} muted cover />
                   </div>
                 </div>
               )}
+              {videoCall && session.cameraOff && (
+                <p className="absolute bottom-4 left-4 z-10 rounded-full bg-stone-950/70 px-3 py-1 text-xs" data-testid="camera-off">
+                  Camera off
+                </p>
+              )}
             </div>
+            {session.micMuted && session.phase !== 'ending' && (
+              <p className="text-sm text-orange-200" data-testid="mic-muted">Microphone muted</p>
+            )}
             {session.phase !== 'ending' && (
-              <button type="button" className="rounded-full bg-red-600 px-6 py-3" data-testid="call-hangup" onClick={onHangUp}>
-                Hang up
-              </button>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  className={`rounded-full px-5 py-3 ${session.micMuted ? 'bg-orange-700' : 'bg-stone-800'}`}
+                  data-testid="call-mute"
+                  aria-pressed={session.micMuted}
+                  onClick={onToggleMic}
+                >
+                  {session.micMuted ? 'Unmute' : 'Mute'}
+                </button>
+                <button type="button" className="rounded-full bg-red-600 px-6 py-3" data-testid="call-hangup" onClick={onHangUp}>
+                  Hang up
+                </button>
+              </div>
             )}
           </div>
         </div>
       )}
       {session.phase === 'idle' && session.error && (
-        <div role="alert" data-testid="call-error" className="fixed inset-x-0 top-4 z-40 mx-auto max-w-md rounded-2xl bg-red-700 px-4 py-3 text-sm text-white">
+        <div role="alert" data-testid="call-error" className="fixed inset-x-3 top-4 z-40 mx-auto max-w-md rounded-2xl bg-red-700 px-4 py-3 text-sm text-white sm:inset-x-0">
           {session.error}
         </div>
       )}

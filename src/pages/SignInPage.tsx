@@ -52,39 +52,58 @@ export function SignInPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-6xl items-center px-5 py-10">
-      <div className="grid w-full gap-10 lg:grid-cols-2">
-        <section>
-          <p className="text-sm uppercase tracking-[0.25em] text-orange-300">Restapod</p>
-          <h1 className="mt-3 max-w-md font-display text-5xl leading-tight text-stone-50">A page for anyone who scans your code.</h1>
-          <p className="mt-4 max-w-md text-lg text-stone-300">
-            Add calls, messages, WhatsApp, photos, and a switch. Style the page, then share one QR code.
+    <div className="flex min-h-dvh flex-col">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-4 py-8 sm:px-5 sm:py-10">
+        <div className="grid w-full gap-8 lg:grid-cols-2 lg:gap-10">
+          <section>
+            <img src="/logo.png" alt="Restapod" className="h-auto w-full max-w-md" />
+            <h1 className="mt-5 max-w-md font-display text-4xl leading-tight text-stone-50 sm:text-5xl">A page for anyone who scans your code.</h1>
+            <p className="mt-4 max-w-md text-base text-stone-300 sm:text-lg">
+              Add calls, messages, WhatsApp, photos, and a switch. Style the page, then share one QR code.
+            </p>
+          </section>
+          <form onSubmit={onSubmit} className="rounded-[2rem] bg-stone-900 p-5 shadow-2xl sm:p-6" data-testid="auth-form">
+            <div className="mb-5 flex gap-2 rounded-full bg-stone-950 p-1">
+              <button type="button" className={tabClass(mode === 'create')} onClick={() => setMode('create')} data-testid="show-create">
+                Create account
+              </button>
+              <button type="button" className={tabClass(mode === 'sign-in')} onClick={() => setMode('sign-in')} data-testid="show-sign-in">
+                Sign in
+              </button>
+            </div>
+            {mode === 'create' && (
+              <Field label="Name" value={name} onChange={setName} autoComplete="name" testId="auth-name" />
+            )}
+            <Field label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" testId="auth-email" />
+            <Field label="Password" type="password" value={password} onChange={setPassword} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} testId="auth-password" />
+            {error && <p className="mb-3 text-sm text-red-300" role="alert">{error}</p>}
+            <button type="submit" disabled={busy} className="w-full rounded-full bg-orange-700 py-3 font-medium text-white disabled:opacity-60" data-testid="auth-submit">
+              {mode === 'create' ? 'Create your page' : 'Sign in'}
+            </button>
+            <button type="button" disabled={busy} onClick={() => void onGoogle()} className="mt-3 w-full rounded-full border border-stone-700 py-3" data-testid="auth-google">
+              Continue with Google
+            </button>
+          </form>
+        </div>
+      </main>
+      <footer className="border-t border-white/10 px-4 py-5 text-xs tracking-[0.16em] text-stone-400 uppercase sm:px-5">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p>All rights reserved © 2026 RESTAPOD</p>
+          <p className="flex flex-wrap gap-x-5 gap-y-2">
+            <span className="inline-flex items-center gap-2">
+              Created by
+              <a href="https://aliensminds.com" className="inline-flex items-center gap-2 text-stone-200 hover:text-white" target="_blank" rel="noreferrer">
+                <img src="/aliensminds-mark.svg" alt="" className="h-5 w-auto" />
+                AliensMinds
+              </a>
+            </span>
+            <a href="mailto:info@aliensminds.com" className="text-stone-200 hover:text-white">
+              Contact
+            </a>
           </p>
-        </section>
-        <form onSubmit={onSubmit} className="rounded-[2rem] bg-stone-900 p-6 shadow-2xl" data-testid="auth-form">
-          <div className="mb-5 flex gap-2 rounded-full bg-stone-950 p-1">
-            <button type="button" className={tabClass(mode === 'create')} onClick={() => setMode('create')} data-testid="show-create">
-              Create account
-            </button>
-            <button type="button" className={tabClass(mode === 'sign-in')} onClick={() => setMode('sign-in')} data-testid="show-sign-in">
-              Sign in
-            </button>
-          </div>
-          {mode === 'create' && (
-            <Field label="Name" value={name} onChange={setName} autoComplete="name" testId="auth-name" />
-          )}
-          <Field label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" testId="auth-email" />
-          <Field label="Password" type="password" value={password} onChange={setPassword} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} testId="auth-password" />
-          {error && <p className="mb-3 text-sm text-red-300" role="alert">{error}</p>}
-          <button type="submit" disabled={busy} className="w-full rounded-full bg-orange-700 py-3 font-medium text-white disabled:opacity-60" data-testid="auth-submit">
-            {mode === 'create' ? 'Create your page' : 'Sign in'}
-          </button>
-          <button type="button" disabled={busy} onClick={() => void onGoogle()} className="mt-3 w-full rounded-full border border-stone-700 py-3" data-testid="auth-google">
-            Continue with Google
-          </button>
-        </form>
-      </div>
-    </main>
+        </div>
+      </footer>
+    </div>
   )
 }
 

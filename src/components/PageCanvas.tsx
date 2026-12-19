@@ -1,4 +1,4 @@
-import { DoorOpen, Film, Image, MessageCircle, MessageSquare, Phone, Video } from 'lucide-react'
+import { DoorOpen, Film, Image, MessageCircle, MessageSquare, Mic, Phone, Video } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Theme, Widget, WidgetType } from '../lib/types'
 import { sortWidgets, whatsAppUrl } from '../lib/widgets'
@@ -10,6 +10,7 @@ const icons: Record<WidgetType, ReactNode> = {
   whatsapp: <MessageSquare size={18} />,
   photo: <Image size={18} />,
   video: <Film size={18} />,
+  voice: <Mic size={18} />,
   cloud_command: <DoorOpen size={18} />,
   chat: <MessageCircle size={18} />,
 }
@@ -46,7 +47,7 @@ export function PageCanvas({
   return (
     <article
       data-testid="page-canvas"
-      className="relative mx-auto flex min-h-[640px] w-full max-w-[390px] flex-col overflow-hidden rounded-[2rem] shadow-2xl"
+      className={`relative mx-auto flex w-full max-w-[390px] flex-col overflow-hidden shadow-2xl ${mode === 'live' ? 'min-h-dvh rounded-none sm:min-h-[640px] sm:rounded-[2rem]' : 'min-h-[560px] rounded-[2rem] sm:min-h-[640px]'}`}
       style={{
         backgroundColor: theme.backgroundColor,
         backgroundImage,

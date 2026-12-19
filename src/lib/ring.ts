@@ -1,58 +1,93 @@
 let context: AudioContext | null = null
-let generation = 0
-let timer = 0
+let callBuffer: AudioBuffer | null = null
+let messageBuffer: AudioBuffer | null = null
+let callSource: AudioBufferSourceNode | null = null
+let loadPromise: Promise<void> | null = null
+let ringing = false
 
 function audioContext() {
-  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  const Ctx = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
   if (!Ctx) return null
   context ??= new Ctx()
   return context
 }
 
-export function unlockRing() {
-  const audio = audioContext()
-  if (audio?.state === 'suspended') void audio.resume()
+function loadSounds() {
+  const ctx = audioContext()
+  if (!ctx) return Promise.resolve()
+  loadPromise ??= Promise.all([
+    fetch('/sounds/call-ring.wav').then((response) => response.arrayBuffer()),
+    fetch('/sounds/message.wav').then((response) => response.arrayBuffer()),
+  ]).then(async ([callData, messageData]) => {
+    callBuffer = await ctx.decodeAudioData(callData.slice(0))
+    messageBuffer = await ctx.decodeAudioData(messageData.slice(0))
+  }).catch(() => {
+    loadPromise = null
+  })
+  return loadPromise
 }
 
-function beep(audio: AudioContext, when: number, duration: number, frequency: number) {
-  const osc = audio.createOscillator()
-  const gain = audio.createGain()
-  osc.type = 'sine'
-  osc.frequency.value = frequency
-  gain.gain.setValueAtTime(0.0001, when)
-  gain.gain.exponentialRampToValueAtTime(0.07, when + 0.02)
-  gain.gain.exponentialRampToValueAtTime(0.0001, when + duration)
-  osc.connect(gain)
-  gain.connect(audio.destination)
-  osc.start(when)
-  osc.stop(when + duration + 0.05)
-}
-
-export function startRing(kind: 'incoming' | 'outgoing') {
-  stopRing()
-  const audio = audioContext()
-  if (!audio) return
-  void audio.resume()
-  const gen = ++generation
-  const loop = () => {
-    if (gen !== generation || !context) return
-    const now = audio.currentTime
-    if (kind === 'incoming') {
-      beep(audio, now, 0.16, 440)
-      beep(audio, now, 0.16, 480)
-      beep(audio, now + 0.22, 0.16, 440)
-      beep(audio, now + 0.22, 0.16, 480)
-      timer = window.setTimeout(loop, 2000)
-      return
-    }
-    beep(audio, now, 1, 440)
-    beep(audio, now, 1, 480)
-    timer = window.setTimeout(loop, 3000)
+function playCall() {
+  const ctx = audioContext()
+  if (!ringing || !ctx || !callBuffer || callSource) return
+  const start = () => {
+    if (!ringing || callSource || !callBuffer || ctx.state !== 'running') return
+    const source = ctx.createBufferSource()
+    source.buffer = callBuffer
+    source.loop = true
+    source.connect(ctx.destination)
+    source.start()
+    callSource = source
   }
-  loop()
+  if (ctx.state === 'suspended') {
+    void ctx.resume().then(start).catch(() => undefined)
+    return
+  }
+  start()
+}
+
+export function unlockRing() {
+  const ctx = audioContext()
+  if (ctx?.state === 'suspended') void ctx.resume().catch(() => undefined)
+  void loadSounds().then(() => {
+    if (ringing) playCall()
+  })
+}
+
+export function startRing(_kind: 'incoming' | 'outgoing') {
+  ringing = true
+  void loadSounds().then(() => {
+    if (ringing) playCall()
+  })
 }
 
 export function stopRing() {
-  generation += 1
-  window.clearTimeout(timer)
+  ringing = false
+  if (!callSource) return
+  try {
+    callSource.stop()
+  } catch {
+    // The source may already have stopped.
+  }
+  callSource.disconnect()
+  callSource = null
+}
+
+export function playMessageSound() {
+  void loadSounds().then(() => {
+    const ctx = audioContext()
+    if (!ctx || !messageBuffer) return
+    const start = () => {
+      if (!messageBuffer || ctx.state !== 'running') return
+      const source = ctx.createBufferSource()
+      source.buffer = messageBuffer
+      source.connect(ctx.destination)
+      source.start()
+    }
+    if (ctx.state === 'suspended') {
+      void ctx.resume().then(start).catch(() => undefined)
+      return
+    }
+    start()
+  })
 }

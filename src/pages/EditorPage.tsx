@@ -78,10 +78,10 @@ export function EditorPage() {
   }
 
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_420px]">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-8">
       <div className="order-2 lg:order-1">
         <div className="mb-5 flex items-center justify-between gap-3">
-          <h1 className="font-display text-4xl text-stone-50">Page builder</h1>
+          <h1 className="font-display text-3xl text-stone-50 sm:text-4xl">Page builder</h1>
           <button type="button" onClick={() => void onSave()} disabled={saving} className="rounded-full bg-orange-700 px-5 py-2 text-white disabled:opacity-60" data-testid="save-page">
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -89,7 +89,7 @@ export function EditorPage() {
         {error && <p className="mb-3 text-sm text-red-300" role="alert">{error}</p>}
         {status && <p className="mb-3 text-sm text-emerald-300" data-testid="save-status">{status}</p>}
 
-        <section className="mb-6 rounded-[1.5rem] bg-stone-900 p-5">
+        <section className="mb-6 rounded-[1.5rem] bg-stone-900 p-4 sm:p-5">
           <h2 className="mb-3 text-sm uppercase tracking-[0.16em] text-stone-400">Page</h2>
           <label className="mb-3 block text-sm text-stone-300">
             Title
@@ -112,7 +112,7 @@ export function EditorPage() {
           </label>
         </section>
 
-        <section className="mb-6 rounded-[1.5rem] bg-stone-900 p-5">
+        <section className="mb-6 rounded-[1.5rem] bg-stone-900 p-4 sm:p-5">
           <h2 className="mb-3 text-sm uppercase tracking-[0.16em] text-stone-400">Appearance</h2>
           <div className="grid gap-3">
             <ColorField label="Background color" testId="theme-background" value={draft.theme.backgroundColor} onChange={(backgroundColor) => updateDraft({ theme: { ...draft.theme, backgroundColor } })} />
@@ -148,7 +148,7 @@ export function EditorPage() {
           )}
         </section>
 
-        <section className="mb-6 rounded-[1.5rem] bg-stone-900 p-5">
+        <section className="mb-6 rounded-[1.5rem] bg-stone-900 p-4 sm:p-5">
           <h2 className="mb-3 text-sm uppercase tracking-[0.16em] text-stone-400">Calls</h2>
           <label className="block text-sm text-stone-300">
             Video quality
@@ -165,18 +165,18 @@ export function EditorPage() {
           <p className="mt-2 text-sm text-stone-400">High uses more data. Both sides of a video call use the saved choice.</p>
         </section>
 
-        <section className="mb-6 rounded-[1.5rem] bg-stone-900 p-5">
+        <section className="mb-6 rounded-[1.5rem] bg-stone-900 p-4 sm:p-5">
           <h2 className="mb-3 text-sm uppercase tracking-[0.16em] text-stone-400">Widgets</h2>
           <ul className="flex flex-col gap-2">
             {draft.widgets.map((widget) => (
-              <li key={widget.id} className="flex items-center gap-2">
-                <button type="button" className="flex-1 rounded-2xl bg-stone-950 px-4 py-3 text-left" onClick={() => setSelectedId(widget.id)} data-testid={`select-${widget.type}`}>
+              <li key={widget.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
+                <button type="button" className="min-w-0 truncate rounded-2xl bg-stone-950 px-4 py-3 text-left" onClick={() => setSelectedId(widget.id)} data-testid={`select-${widget.type}`}>
                   {widget.label}
                 </button>
-                <button type="button" aria-label={`Move up ${widget.label}`} className="rounded-full bg-stone-950 px-3 py-2" onClick={() => updateDraft({ widgets: moveWidget(draft.widgets, widget.id, -1) })}>
+                <button type="button" aria-label={`Move up ${widget.label}`} className="min-h-11 rounded-full bg-stone-950 px-3 py-2 text-sm" onClick={() => updateDraft({ widgets: moveWidget(draft.widgets, widget.id, -1) })}>
                   Up
                 </button>
-                <button type="button" aria-label={`Move down ${widget.label}`} className="rounded-full bg-stone-950 px-3 py-2" onClick={() => updateDraft({ widgets: moveWidget(draft.widgets, widget.id, 1) })}>
+                <button type="button" aria-label={`Move down ${widget.label}`} className="min-h-11 rounded-full bg-stone-950 px-3 py-2 text-sm" onClick={() => updateDraft({ widgets: moveWidget(draft.widgets, widget.id, 1) })}>
                   Down
                 </button>
               </li>
@@ -241,7 +241,7 @@ export function EditorPage() {
           </div>
         </section>
       </div>
-      <div className="order-1 lg:sticky lg:top-6 lg:order-2">
+      <div className="order-1 lg:sticky lg:top-24 lg:order-2">
         <PageCanvas
           title={draft.title || 'Untitled'}
           greeting={draft.greeting}
@@ -259,7 +259,7 @@ export function EditorPage() {
 
 function ColorField({ label, value, onChange, testId }: { label: string; value: string; onChange: (value: string) => void; testId: string }) {
   return (
-    <label className="flex items-center justify-between gap-3 text-sm text-stone-300">
+    <label className="flex flex-wrap items-center justify-between gap-3 text-sm text-stone-300">
       {label}
       <span className="flex items-center gap-2">
         <input type="color" aria-label={label} data-testid={testId} value={toColorInput(value)} onChange={(event) => onChange(event.target.value)} />

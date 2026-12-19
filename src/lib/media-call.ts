@@ -13,6 +13,7 @@ export class MediaCall {
   readonly room = new Room({ adaptiveStream: true, dynacast: true })
   localStream: MediaStream | null = null
   private quality: VideoQuality = 'standard'
+  private micMuted = false
   private localTracks: LocalTrack[] = []
   private remoteTracks = new Map<string, MediaStreamTrack>()
   private closed = false
@@ -71,6 +72,16 @@ export class MediaCall {
       )
     }
     await this.room.startAudio().catch(() => undefined)
+    if (this.micMuted) await this.setMicrophoneMuted(true)
+  }
+
+  async setMicrophoneMuted(muted: boolean) {
+    this.micMuted = muted
+    for (const track of this.localTracks) {
+      if (track.kind !== 'audio') continue
+      if (muted) await track.mute()
+      else await track.unmute()
+    }
   }
 
   close() {

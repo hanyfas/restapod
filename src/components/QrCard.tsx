@@ -28,13 +28,13 @@ export function QrCard({ slug }: { slug: string }) {
   }
 
   return (
-    <section className="rounded-[2rem] bg-stone-100 p-5 text-stone-950" data-testid="qr-card">
+    <section className="w-full rounded-[2rem] bg-stone-100 p-4 text-stone-950 sm:p-5" data-testid="qr-card">
       <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-        <canvas ref={canvasRef} className="rounded-2xl" data-testid="qr-canvas" />
-        <div className="min-w-0 flex-1">
-          <h2 className="font-display text-3xl">Your QR code</h2>
+        <canvas ref={canvasRef} className="h-auto w-[min(220px,70vw)] rounded-2xl" data-testid="qr-canvas" />
+        <div className="min-w-0 w-full flex-1 text-center sm:text-left">
+          <h2 className="font-display text-2xl sm:text-3xl">Your QR code</h2>
           <p className="mt-2 break-all text-sm text-stone-600" data-testid="public-url">{url}</p>
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
             <button type="button" onClick={() => void download()} className="rounded-full bg-stone-950 px-4 py-2 text-sm text-stone-50" data-testid="qr-download">
               Download PNG
             </button>

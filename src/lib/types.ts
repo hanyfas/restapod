@@ -7,6 +7,7 @@ export type WidgetType =
   | 'whatsapp'
   | 'photo'
   | 'video'
+  | 'voice'
   | 'cloud_command'
   | 'chat'
 
@@ -65,7 +66,7 @@ export interface PresenceDoc {
   lastSeen: Timestamp
 }
 
-export type InboxType = 'text' | 'photo' | 'video' | 'call' | 'command'
+export type InboxType = 'text' | 'photo' | 'video' | 'voice' | 'call' | 'command'
 
 export interface InboxDoc {
   type: InboxType

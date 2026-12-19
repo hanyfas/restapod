@@ -9,6 +9,11 @@ html,
 body,
 #root {
   min-height: 100%;
+  min-height: 100dvh;
+}
+
+html {
+  overflow-x: clip;
 }
 
 body {
@@ -16,6 +21,7 @@ body {
   font-family: var(--font-sans);
   background: #14120f;
   color: #f5f0e8;
+  overflow-x: clip;
 }
 
 button,

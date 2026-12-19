@@ -43,7 +43,7 @@ export function ChatWall({ title, subtitle, messages, self, error, onSend, onBac
   }
 
   return (
-    <section className={`flex flex-col overflow-hidden bg-stone-900 text-stone-50 ${fill ? 'h-full rounded-none sm:rounded-[1.5rem]' : 'h-[min(720px,calc(100vh-7rem))] rounded-[1.5rem]'}`} data-testid="chat-wall">
+    <section className={`flex flex-col overflow-hidden bg-stone-900 text-stone-50 ${fill ? 'h-full rounded-none sm:rounded-[1.5rem]' : 'h-[min(720px,calc(100dvh-8.5rem))] rounded-[1.5rem] lg:h-[min(720px,calc(100dvh-9rem))]'}`} data-testid="chat-wall">
       <header className="flex items-center gap-3 border-b border-stone-800 px-4 py-3">
         {onBack && (
           <button type="button" className="rounded-full bg-stone-800 px-3 py-1 text-sm" onClick={onBack}>
@@ -71,7 +71,7 @@ export function ChatWall({ title, subtitle, messages, self, error, onSend, onBac
         <div ref={endRef} />
       </div>
       {error && <p className="px-4 text-sm text-red-300" role="alert">{error}</p>}
-      <form className="flex gap-2 border-t border-stone-800 p-3" onSubmit={(event) => void submit(event)}>
+      <form className="flex gap-2 border-t border-stone-800 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onSubmit={(event) => void submit(event)}>
         <input
           value={text}
           data-testid="chat-input"

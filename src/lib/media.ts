@@ -7,15 +7,23 @@ const limits = {
   background: 8 * 1024 * 1024,
   photo: 10 * 1024 * 1024,
   video: 50 * 1024 * 1024,
+  voice: 8 * 1024 * 1024,
 }
 
-function fileType(file: File, kind: 'photo' | 'video' | 'avatar' | 'background') {
+function fileType(file: File, kind: 'photo' | 'video' | 'voice' | 'avatar' | 'background') {
   if (file.type) return file.type
   const ext = file.name.split('.').pop()?.toLowerCase()
   if (kind === 'video') {
     if (ext === 'webm') return 'video/webm'
     if (ext === 'mov') return 'video/quicktime'
     return 'video/mp4'
+  }
+  if (kind === 'voice') {
+    if (ext === 'mp4' || ext === 'm4a') return 'audio/mp4'
+    if (ext === 'ogg') return 'audio/ogg'
+    if (ext === 'mp3') return 'audio/mpeg'
+    if (ext === 'wav') return 'audio/wav'
+    return 'audio/webm'
   }
   if (ext === 'png') return 'image/png'
   if (ext === 'webp') return 'image/webp'
@@ -42,11 +50,14 @@ export async function uploadInboxMedia(
   pageId: string,
   callerId: string,
   file: File,
-  kind: 'photo' | 'video',
+  kind: 'photo' | 'video' | 'voice',
 ): Promise<{ mediaPath: string; mediaUrl: string }> {
   const contentType = fileType(file, kind)
   if (kind === 'photo') {
     assertImage(file, limits.photo, 'Photo')
+  } else if (kind === 'voice') {
+    if (!contentType.startsWith('audio/')) throw new Error('Voice message needs an audio recording.')
+    if (file.size > limits.voice) throw new Error('Voice message must be under 8 MB.')
   } else if (!contentType.startsWith('video/')) {
     throw new Error('Video needs a video file.')
   } else if (file.size > limits.video) {

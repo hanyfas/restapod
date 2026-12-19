@@ -5,6 +5,7 @@ import { useParams } from 'react-router-dom'
 import { useCall } from '../call/CallProvider'
 import { ChatWall } from '../components/ChatWall'
 import { PageCanvas } from '../components/PageCanvas'
+import { VoiceRecorder } from '../components/VoiceRecorder'
 import { markVisitorChatRead, sendVisitorChat, watchChatMessages, type ChatMessage } from '../lib/chat'
 import { auth, db } from '../lib/firebase'
 import { errorMessage, isOwnerReachable } from '../lib/errors'
@@ -18,6 +19,7 @@ type Dialog =
   | { kind: 'message'; widget: Widget }
   | { kind: 'photo'; widget: Widget }
   | { kind: 'video'; widget: Widget }
+  | { kind: 'voice'; widget: Widget }
   | { kind: 'command'; widget: Widget }
 
 export function PublicPage() {
@@ -138,6 +140,7 @@ export function PublicPage() {
     if (widget.type === 'message') setDialog({ kind: 'message', widget })
     if (widget.type === 'photo') setDialog({ kind: 'photo', widget })
     if (widget.type === 'video') setDialog({ kind: 'video', widget })
+    if (widget.type === 'voice') setDialog({ kind: 'voice', widget })
     if (widget.type === 'cloud_command') {
       if (!commandKey(widget)) {
         setNotice('This switch is not set up yet.')
@@ -162,11 +165,11 @@ export function PublicPage() {
         await sendTextMessage(note, body)
         setNotice('Message sent.')
       }
-      if (dialog.kind === 'photo' || dialog.kind === 'video') {
-        if (!file) throw new Error('Choose a file first.')
+      if (dialog.kind === 'photo' || dialog.kind === 'video' || dialog.kind === 'voice') {
+        if (!file) throw new Error(dialog.kind === 'voice' ? 'Record a voice message first.' : 'Choose a file first.')
         const media = await uploadInboxMedia(page.id, user.uid, file, dialog.kind)
         await sendMediaMessage(note, dialog.kind, media, text.trim())
-        setNotice(dialog.kind === 'photo' ? 'Photo sent.' : 'Video sent.')
+        setNotice(dialog.kind === 'photo' ? 'Photo sent.' : dialog.kind === 'voice' ? 'Voice message sent.' : 'Video sent.')
       }
       if (dialog.kind === 'command') {
         const command = commandKey(dialog.widget)
@@ -196,7 +199,7 @@ export function PublicPage() {
   }
 
   return (
-    <main className="min-h-screen px-4 py-8" data-testid="public-page">
+    <main className="min-h-dvh sm:px-4 sm:py-8" data-testid="public-page">
       <PageCanvas
         title={page.title}
         greeting={page.greeting}
@@ -227,9 +230,9 @@ export function PublicPage() {
           </p>
         )}
       </PageCanvas>
-      {notice && <p className="mx-auto mt-4 max-w-[390px] text-center text-sm text-stone-200" data-testid="page-notice" role="status">{notice}</p>}
-      {error && <p className="mx-auto mt-4 max-w-[390px] text-center text-sm text-red-300" role="alert">{error}</p>}
-      {!ready && <p className="mt-3 text-center text-xs text-stone-500">Connecting…</p>}
+      {notice && <p className="mx-auto mt-4 max-w-[390px] px-4 text-center text-sm text-stone-200 sm:px-0" data-testid="page-notice" role="status">{notice}</p>}
+      {error && <p className="mx-auto mt-4 max-w-[390px] px-4 text-center text-sm text-red-300 sm:px-0" role="alert">{error}</p>}
+      {!ready && <p className="mt-3 px-4 text-center text-xs text-stone-500">Connecting…</p>}
       {chatOpen && page && (
         <div className="fixed inset-0 z-30 bg-stone-950 sm:grid sm:place-items-center sm:p-4">
           <div className="mx-auto h-full w-full max-w-md sm:h-[min(720px,calc(100vh-2rem))]">
@@ -258,13 +261,18 @@ export function PublicPage() {
         </div>
       )}
       {dialog && (
-        <div className="fixed inset-0 z-30 grid place-items-end bg-stone-950/50 p-4 sm:place-items-center">
-          <div className="w-full max-w-md rounded-[1.5rem] bg-stone-100 p-5 text-stone-950" role="dialog">
+        <div className="fixed inset-0 z-30 grid place-items-end bg-stone-950/50 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:place-items-center sm:p-4">
+          <div className="max-h-[min(90dvh,720px)] w-full max-w-md overflow-y-auto rounded-[1.5rem] bg-stone-100 p-5 text-stone-950" role="dialog">
             <h2 className="font-display text-3xl">{dialog.widget.label}</h2>
             {dialog.kind === 'command' ? (
               <p className="mt-2 text-sm text-stone-600">This sends “{commandKey(dialog.widget)}” to the cloud for a future door or switch.</p>
+            ) : dialog.kind === 'voice' ? (
+              <VoiceRecorder onChange={setFile} />
             ) : (
               <textarea value={text} data-testid="composer-text" onChange={(event) => setText(event.target.value)} placeholder={dialog.kind === 'message' ? 'Write a message' : 'Add a note (optional)'} className="mt-3 min-h-28 w-full rounded-2xl bg-white px-4 py-3" />
+            )}
+            {dialog.kind === 'voice' && (
+              <textarea value={text} data-testid="composer-text" onChange={(event) => setText(event.target.value)} placeholder="Add a note (optional)" className="mt-3 min-h-20 w-full rounded-2xl bg-white px-4 py-3" />
             )}
             {(dialog.kind === 'photo' || dialog.kind === 'video') && (
               <input

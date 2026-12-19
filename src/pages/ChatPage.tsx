@@ -43,7 +43,7 @@ export function ChatPage() {
 
   return (
     <div data-testid="owner-chat">
-      <h1 className="mb-5 font-display text-5xl text-stone-50">Chat</h1>
+      <h1 className={`mb-4 font-display text-4xl text-stone-50 sm:mb-5 sm:text-5xl ${selected ? 'hidden lg:block' : ''}`}>Chat</h1>
       <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
         <ul className={`flex flex-col gap-2 ${selected ? 'hidden lg:flex' : ''}`}>
           {visible.length === 0 && <li className="text-stone-300">No conversations yet.</li>}
