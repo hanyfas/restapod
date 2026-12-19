@@ -89,6 +89,11 @@ export interface InboxItem extends InboxDoc {
 export type CallMedia = 'audio' | 'video'
 export type CallStatus = 'ringing' | 'active' | 'ended' | 'declined' | 'missed'
 
+export interface SessionDescription {
+  type: 'offer' | 'answer'
+  sdp: string
+}
+
 export interface CallDoc {
   pageId: string
   ownerId: string
@@ -98,5 +103,9 @@ export interface CallDoc {
   videoQuality: VideoQuality
   status: CallStatus
   inboxLogged: boolean
+  offer?: SessionDescription
+  answer?: SessionDescription
+  offerGen?: number
+  answerGen?: number
   createdAt: Timestamp
 }

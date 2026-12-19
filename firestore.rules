@@ -21,6 +21,30 @@ service cloud.firestore {
       return pageData(pageId).keys().hasAny(['videoQuality']) ? pageData(pageId).videoQuality : 'standard';
     }
 
+    function callData(callId) {
+      return get(/databases/$(database)/documents/calls/$(callId)).data;
+    }
+
+    function callMember(callId) {
+      return signedIn()
+        && (callData(callId).ownerId == request.auth.uid || callData(callId).callerId == request.auth.uid);
+    }
+
+    function iceCandidate() {
+      return request.resource.data.candidate is string
+        && request.resource.data.candidate.size() > 0
+        && request.resource.data.candidate.size() < 2000
+        && request.resource.data.keys().size() <= 6;
+    }
+
+    function validSession(value, kind) {
+      return value.keys().hasOnly(['type', 'sdp'])
+        && value.type == kind
+        && value.sdp is string
+        && value.sdp.size() > 0
+        && value.sdp.size() < 20000;
+    }
+
     function validPage(data) {
       return data.ownerId is string
         && data.slug is string
@@ -83,22 +107,43 @@ service cloud.firestore {
     }
 
     function callerCallUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'inboxLogged', 'endedAt'])
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'inboxLogged', 'endedAt', 'offer', 'offerGen'])
         && request.resource.data.inboxLogged is bool
         && (
           (resource.data.status == 'ringing' && request.resource.data.status in ['missed', 'ended'])
           || (resource.data.status == 'active' && request.resource.data.status == 'ended')
           || request.resource.data.status == resource.data.status
+        )
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['offer', 'offerGen'])
+          || (
+            resource.data.status in ['ringing', 'active']
+            && validSession(request.resource.data.offer, 'offer')
+            && request.resource.data.offerGen is int
+            && request.resource.data.offerGen > 0
+            && request.resource.data.offerGen < 8
+          )
         );
     }
 
     function ownerCallUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'inboxLogged', 'endedAt'])
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'inboxLogged', 'endedAt', 'answer', 'answerGen'])
         && request.resource.data.inboxLogged is bool
         && (
           (resource.data.status == 'ringing' && request.resource.data.status in ['active', 'declined', 'ended', 'missed'])
           || (resource.data.status == 'active' && request.resource.data.status == 'ended')
           || request.resource.data.status == resource.data.status
+        )
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['answer', 'answerGen'])
+          || (
+            resource.data.status in ['ringing', 'active']
+            && request.resource.data.status == 'active'
+            && validSession(request.resource.data.answer, 'answer')
+            && request.resource.data.answerGen is int
+            && request.resource.data.answerGen > 0
+            && request.resource.data.answerGen < 8
+          )
         );
     }
 
@@ -290,6 +335,22 @@ service cloud.firestore {
         (resource.data.callerId == request.auth.uid && callerCallUpdate())
         || (resource.data.ownerId == request.auth.uid && ownerCallUpdate())
       );
+
+      match /callerCandidates/{candidateId} {
+        allow read: if callMember(callId);
+        allow create: if signedIn()
+          && callData(callId).callerId == request.auth.uid
+          && callData(callId).status in ['ringing', 'active']
+          && iceCandidate();
+      }
+
+      match /ownerCandidates/{candidateId} {
+        allow read: if callMember(callId);
+        allow create: if signedIn()
+          && callData(callId).ownerId == request.auth.uid
+          && callData(callId).status in ['ringing', 'active']
+          && iceCandidate();
+      }
     }
   }
 }

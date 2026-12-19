@@ -1,13 +1,36 @@
 import {
+  addDoc,
   collection,
   doc,
   runTransaction,
   serverTimestamp,
+  updateDoc,
   type UpdateData,
   type DocumentData,
 } from 'firebase/firestore'
 import { db } from './firebase'
+import { candidatePayload } from './ice'
 import type { CallMedia, CallStatus } from './types'
+
+export async function saveOffer(callId: string, offer: { type: 'offer'; sdp: string }, offerGen: number) {
+  await updateDoc(doc(db, 'calls', callId), { offer, offerGen })
+}
+
+export async function saveAnswer(callId: string, answer: { type: 'answer'; sdp: string }, answerGen: number) {
+  await updateDoc(doc(db, 'calls', callId), { status: 'active', answer, answerGen })
+}
+
+export async function addCallerCandidate(callId: string, candidate: RTCIceCandidate) {
+  const payload = candidatePayload(candidate)
+  if (!payload.candidate) return
+  await addDoc(collection(db, 'calls', callId, 'callerCandidates'), payload)
+}
+
+export async function addOwnerCandidate(callId: string, candidate: RTCIceCandidate) {
+  const payload = candidatePayload(candidate)
+  if (!payload.candidate) return
+  await addDoc(collection(db, 'calls', callId, 'ownerCandidates'), payload)
+}
 
 export function callSummary(media: CallMedia, status: CallStatus | string): string {
   const kind = media === 'video' ? 'Video call' : 'Audio call'

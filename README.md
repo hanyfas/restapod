@@ -24,6 +24,6 @@ npm run build
 npx firebase deploy --only firestore,storage,hosting
 ```
 
-Live audio and video run through LiveKit Cloud. Firestore carries ringing, answer, and hang-up state. The `livekitToken` Cloud Function in `functions/` issues room tokens only to the caller and owner of a call. It reads `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` from Secret Manager (`firebase functions:secrets:set NAME`), and needs the Blaze plan. The page editor chooses Standard (540p) or High (720p) video. Video is published as H.264, and LiveKit switches that call to VP8 when the other browser cannot play H.264. Calls connect while the owner keeps the dashboard open.
+Live audio and video use browser WebRTC. Firestore carries ringing, the offer and answer, ICE candidates, and hang-up. The `iceServers` Cloud Function in `functions/` gives Cloudflare TURN credentials only to the caller and owner of a call. It reads `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` from Secret Manager (`firebase functions:secrets:set NAME`), and needs the Blaze plan. Create the TURN key in Cloudflare Realtime, then store the key id and secret. The page editor chooses Standard (540p) or High (720p) video. Calls prefer H.264 and keep the current call screen, including mute and answering a video call with the camera off. Calls connect while the owner keeps the dashboard open. The LiveKit version stays on the `jitsi` and `main` branches.
 
 The Switch widget writes `pages/{pageId}/commands/{id}` with `status: pending`. A later door or device listener can act on that document.

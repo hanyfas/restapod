@@ -16,15 +16,16 @@ import {
   query,
   serverTimestamp,
   setDoc,
-  updateDoc,
   where,
+  type DocumentData,
 } from 'firebase/firestore'
 import { CallStage } from '../components/CallStage'
 import { auth, db } from '../lib/firebase'
 import { errorMessage } from '../lib/errors'
 import { startRing, stopRing, unlockRing } from '../lib/ring'
-import { settleCall } from '../lib/calls'
-import { MediaCall } from '../lib/media-call'
+import { addCallerCandidate, addOwnerCandidate, saveAnswer, saveOffer, settleCall } from '../lib/calls'
+import { loadIceServers } from '../lib/ice'
+import { PeerCall } from '../lib/peer'
 import { normalizeVideoQuality, type CallMedia, type CallStatus, type VideoQuality } from '../lib/types'
 
 type Phase = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'active' | 'ending'
@@ -44,12 +45,15 @@ export interface CallSession {
 }
 
 interface Live {
-  peer: MediaCall | null
+  peer: PeerCall | null
   callId: string | null
   role: 'caller' | 'owner' | null
   media: CallMedia
   unsubs: Array<() => void>
   timer: number
+  offerGen: number
+  answerGen: number
+  restarting: boolean
 }
 
 interface StartCallInput {
@@ -97,6 +101,32 @@ function callError(error: unknown): string {
   return errorMessage(error, 'The call could not connect. Leave a message instead.')
 }
 
+function sessionDescription(value: unknown): RTCSessionDescriptionInit | null {
+  if (!value || typeof value !== 'object') return null
+  const data = value as { type?: unknown; sdp?: unknown }
+  if ((data.type !== 'offer' && data.type !== 'answer') || typeof data.sdp !== 'string' || !data.sdp) return null
+  return { type: data.type, sdp: data.sdp }
+}
+
+function waitForCallField(callId: string, field: 'offer' | 'answer', timeoutMs: number): Promise<RTCSessionDescriptionInit> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      unsub()
+      reject(new Error('The other side did not finish call setup.'))
+    }, timeoutMs)
+    const unsub = onSnapshot(doc(db, 'calls', callId), (snap) => {
+      const description = sessionDescription(snap.data()?.[field])
+      if (!description) return
+      window.clearTimeout(timer)
+      unsub()
+      resolve(description)
+    }, (error) => {
+      window.clearTimeout(timer)
+      reject(error)
+    })
+  })
+}
+
 export function CallProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<CallSession>(emptySession)
   const phaseRef = useRef<Phase>('idle')
@@ -107,6 +137,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
     media: 'audio',
     unsubs: [],
     timer: 0,
+    offerGen: 0,
+    answerGen: 0,
+    restarting: false,
   })
   const uidRef = useRef<string | null>(null)
   const presencePage = useRef<string | null>(null)
@@ -164,6 +197,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     live.current.peer?.close()
     live.current.peer = null
     live.current.callId = null
+    live.current.restarting = false
   }, [])
 
   const showEnding = useCallback((info: string, media: CallMedia, callerName: string) => {
@@ -203,36 +237,93 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   finishRef.current = finish
 
-  const createPeer = useCallback(() => {
-    return new MediaCall(
+  const markLinked = useCallback(() => {
+    if (phaseRef.current === 'ending' || phaseRef.current === 'idle') return
+    phaseRef.current = 'active'
+    window.clearTimeout(live.current.timer)
+    setSession((current) => ({ ...current, phase: 'active', info: 'Connected' }))
+  }, [])
+
+  const restartCall = useCallback(async () => {
+    const peer = live.current.peer
+    const callId = live.current.callId
+    if (!peer || !callId || live.current.role !== 'caller' || live.current.restarting) {
+      if (live.current.role !== 'caller') return
+      void finishRef.current('ended', 'Call ended')
+      return
+    }
+    live.current.restarting = true
+    setSession((current) => ({ ...current, info: 'Reconnecting…' }))
+    try {
+      live.current.offerGen += 1
+      const offer = await peer.offer(true)
+      await saveOffer(callId, offer, live.current.offerGen)
+    } catch (error) {
+      console.error(error)
+      void finishRef.current('ended', 'Call ended')
+    }
+  }, [])
+
+  const createPeer = useCallback((iceServers: RTCIceServer[]) => {
+    return new PeerCall(
+      iceServers,
       (stream) => {
-        const linked = stream.getTracks().length > 0
-        if (linked) {
-          phaseRef.current = 'active'
-          window.clearTimeout(live.current.timer)
-        }
-        setSession((current) => ({
-          ...current,
-          remoteStream: stream,
-          ...(linked ? { phase: 'active' as const, info: 'Connected' } : {}),
-        }))
+        setSession((current) => ({ ...current, remoteStream: stream }))
       },
+      () => markLinked(),
       () => {
-        void finishRef.current('ended', 'Call ended')
+        if (live.current.role === 'caller') void restartCall()
+        else setSession((current) => ({ ...current, info: current.phase === 'active' ? 'Reconnecting…' : current.info }))
       },
     )
+  }, [markLinked, restartCall])
+
+  const listenToCandidates = useCallback((callId: string, side: 'callerCandidates' | 'ownerCandidates') => {
+    const unsub = onSnapshot(collection(db, 'calls', callId, side), (snap) => {
+      const peer = live.current.peer
+      if (!peer) return
+      snap.docChanges().forEach((change) => {
+        if (change.type !== 'added') return
+        void peer.addCandidate(change.doc.data() as RTCIceCandidateInit)
+      })
+    })
+    live.current.unsubs.push(unsub)
   }, [])
 
   const listenToCall = useCallback((callId: string) => {
     const unsub = onSnapshot(doc(db, 'calls', callId), (snap) => {
-      const data = snap.data()
+      const data = snap.data() as DocumentData | undefined
       if (!data || phaseRef.current === 'ending' || phaseRef.current === 'idle') return
       const status = String(data.status) as CallStatus
-      if (status === 'active') {
-        phaseRef.current = 'active'
+      const peer = live.current.peer
+      if (peer && live.current.role === 'caller') {
+        const answer = sessionDescription(data.answer)
+        const answerGen = Number(data.answerGen ?? 0)
+        if (answer && answerGen >= live.current.answerGen) {
+          live.current.answerGen = answerGen
+          void peer.setRemote(answer).catch((error) => console.error(error))
+        }
+      }
+      if (peer && live.current.role === 'owner') {
+        const offer = sessionDescription(data.offer)
+        const offerGen = Number(data.offerGen ?? 0)
+        if (offer && offerGen > live.current.offerGen) {
+          live.current.offerGen = offerGen
+          void peer.acceptOffer(offer).then((answer) => {
+            live.current.answerGen = offerGen
+            return saveAnswer(callId, answer, offerGen)
+          }).catch((error) => console.error(error))
+        }
+      }
+      if (status === 'active' && phaseRef.current !== 'active') {
+        phaseRef.current = 'connecting'
+        window.clearTimeout(live.current.timer)
+        live.current.timer = window.setTimeout(() => {
+          if (phaseRef.current === 'connecting') void finishRef.current('ended', 'Call ended')
+        }, 25000)
         setSession((current) => ({
           ...current,
-          phase: 'active',
+          phase: current.phase === 'active' ? 'active' : 'connecting',
           info: current.info === 'Connected' ? 'Connected' : 'Connecting…',
         }))
       }
@@ -262,6 +353,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       startRing('outgoing')
       live.current.role = 'caller'
       live.current.media = media
+      live.current.offerGen = 0
+      live.current.answerGen = 0
       setSession({
         ...emptySession,
         phase: 'outgoing',
@@ -271,12 +364,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
         info: 'Calling…',
       })
       try {
-        const peer = createPeer()
-        live.current.peer = peer
         const callRef = doc(collection(db, 'calls'))
         live.current.callId = callRef.id
-        const localStream = await peer.openMedia(media === 'video', videoQuality)
-        setSession((current) => ({ ...current, localStream }))
         await setDoc(callRef, {
           pageId,
           ownerId,
@@ -288,14 +377,24 @@ export function CallProvider({ children }: { children: ReactNode }) {
           inboxLogged: false,
           createdAt: serverTimestamp(),
         })
+        const iceServers = await loadIceServers(callRef.id)
+        const peer = createPeer(iceServers)
+        live.current.peer = peer
+        const localStream = await peer.openMedia(media === 'video', videoQuality, media === 'video')
+        setSession((current) => ({ ...current, localStream, callId: callRef.id }))
+        peer.listenLocalCandidates((candidate) => {
+          void addCallerCandidate(callRef.id, candidate).catch((error) => console.error(error))
+        })
+        listenToCandidates(callRef.id, 'ownerCandidates')
         listenToCall(callRef.id)
-        setSession((current) => ({ ...current, callId: callRef.id }))
+        live.current.offerGen = 1
+        const offer = await peer.offer()
+        await saveOffer(callRef.id, offer, 1)
         live.current.timer = window.setTimeout(() => {
           if (phaseRef.current === 'outgoing' || phaseRef.current === 'connecting') {
             void finishRef.current('missed', 'No answer')
           }
         }, 45000)
-        await peer.join(callRef.id)
       } catch (error) {
         console.error(error)
         stopRing()
@@ -307,7 +406,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         setSession({ ...emptySession, error: callError(error) })
       }
     },
-    [createPeer, listenToCall, releasePeer],
+    [createPeer, listenToCall, listenToCandidates, releasePeer],
   )
 
   const answerCall = useCallback(async (options?: { camera?: boolean }) => {
@@ -326,11 +425,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
         return
       }
       const data = snap.data()
-      const peer = createPeer()
+      const iceServers = await loadIceServers(callId)
+      const peer = createPeer(iceServers)
       live.current.peer = peer
       live.current.media = data.media
+      live.current.offerGen = 0
+      live.current.answerGen = 0
       const cameraOn = data.media === 'video' && withCamera
-      const localStream = await peer.openMedia(cameraOn, normalizeVideoQuality(data.videoQuality))
+      const localStream = await peer.openMedia(cameraOn, normalizeVideoQuality(data.videoQuality), data.media === 'video')
       setSession((current) => ({
         ...current,
         media: data.media,
@@ -338,11 +440,23 @@ export function CallProvider({ children }: { children: ReactNode }) {
         micMuted: false,
         cameraOff: data.media === 'video' && !cameraOn,
       }))
-      await updateDoc(doc(db, 'calls', callId), { status: 'active' })
+      peer.listenLocalCandidates((candidate) => {
+        void addOwnerCandidate(callId, candidate).catch((error) => console.error(error))
+      })
+      listenToCandidates(callId, 'callerCandidates')
+      const offer = sessionDescription(data.offer) ?? await waitForCallField(callId, 'offer', 15000)
+      live.current.offerGen = Number((await getDoc(doc(db, 'calls', callId))).data()?.offerGen ?? 1)
+      const answer = await peer.acceptOffer(offer)
+      live.current.answerGen = live.current.offerGen
+      await saveAnswer(callId, answer, live.current.answerGen)
       listenToCall(callId)
       presenceStatus.current = 'busy'
       void flushPresence()
-      await peer.join(callId)
+      live.current.timer = window.setTimeout(() => {
+        if (phaseRef.current === 'connecting') {
+          void finishRef.current('ended', 'Call ended')
+        }
+      }, 25000)
     } catch (error) {
       console.error(error)
       const failedId = live.current.callId
@@ -375,7 +489,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         error: callError(error),
       }))
     }
-  }, [createPeer, flushPresence, listenToCall])
+  }, [createPeer, flushPresence, listenToCall, listenToCandidates])
 
   const toggleMic = useCallback(async () => {
     const peer = live.current.peer

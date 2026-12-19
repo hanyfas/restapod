@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "firebase": "^13.5.1",
-    "livekit-client": "^2.26.3",
     "lucide-react": "^1.94.0",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
