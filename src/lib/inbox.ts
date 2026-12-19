@@ -1,0 +1,72 @@
+import { addDoc, collection, serverTimestamp, writeBatch, doc } from 'firebase/firestore'
+import { db } from './firebase'
+
+interface VisitorNote {
+  pageId: string
+  callerId: string
+  callerName: string
+}
+
+export async function sendTextMessage(note: VisitorNote, text: string) {
+  await addDoc(collection(db, 'pages', note.pageId, 'inbox'), {
+    type: 'text',
+    callerId: note.callerId,
+    callerName: note.callerName,
+    text,
+    mediaPath: '',
+    mediaUrl: '',
+    callStatus: '',
+    command: '',
+    callId: '',
+    createdAt: serverTimestamp(),
+    read: false,
+  })
+}
+
+export async function sendMediaMessage(
+  note: VisitorNote,
+  kind: 'photo' | 'video',
+  media: { mediaPath: string; mediaUrl: string },
+  caption: string,
+) {
+  await addDoc(collection(db, 'pages', note.pageId, 'inbox'), {
+    type: kind,
+    callerId: note.callerId,
+    callerName: note.callerName,
+    text: caption,
+    mediaPath: media.mediaPath,
+    mediaUrl: media.mediaUrl,
+    callStatus: '',
+    command: '',
+    callId: '',
+    createdAt: serverTimestamp(),
+    read: false,
+  })
+}
+
+export async function sendCloudCommand(note: VisitorNote, widgetId: string, command: string) {
+  const batch = writeBatch(db)
+  const commandRef = doc(collection(db, 'pages', note.pageId, 'commands'))
+  batch.set(commandRef, {
+    widgetId,
+    command,
+    callerId: note.callerId,
+    callerName: note.callerName,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  })
+  batch.set(doc(collection(db, 'pages', note.pageId, 'inbox')), {
+    type: 'command',
+    callerId: note.callerId,
+    callerName: note.callerName,
+    text: `Command sent: ${command}`,
+    mediaPath: '',
+    mediaUrl: '',
+    callStatus: '',
+    command,
+    callId: '',
+    createdAt: serverTimestamp(),
+    read: false,
+  })
+  await batch.commit()
+}

@@ -1,0 +1,295 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isUid(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function pageData(pageId) {
+      return get(/databases/$(database)/documents/pages/$(pageId)).data;
+    }
+
+    function pageExists(pageId) {
+      return exists(/databases/$(database)/documents/pages/$(pageId));
+    }
+
+    function pageVideoQuality(pageId) {
+      return pageData(pageId).keys().hasAny(['videoQuality']) ? pageData(pageId).videoQuality : 'standard';
+    }
+
+    function validPage(data) {
+      return data.ownerId is string
+        && data.slug is string
+        && data.slug.matches('^[a-z0-9-]{3,32}$')
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() < 81
+        && data.greeting is string
+        && data.greeting.size() < 281
+        && data.avatarUrl is string
+        && data.avatarUrl.size() < 4000
+        && data.published is bool
+        && data.videoQuality in ['standard', 'high']
+        && data.theme is map
+        && data.widgets is list
+        && data.widgets.size() < 24
+        && data.allowedCommands is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function validInbox() {
+      return request.resource.data.keys().hasOnly(['type', 'callerId', 'callerName', 'text', 'mediaPath', 'mediaUrl', 'callStatus', 'command', 'callId', 'createdAt', 'read'])
+        && request.resource.data.type in ['text', 'photo', 'video', 'call', 'command']
+        && request.resource.data.callerName is string
+        && request.resource.data.callerName.size() > 0
+        && request.resource.data.callerName.size() < 80
+        && request.resource.data.text is string
+        && request.resource.data.text.size() < 5000
+        && request.resource.data.mediaPath is string
+        && request.resource.data.mediaPath.size() < 500
+        && request.resource.data.mediaUrl is string
+        && request.resource.data.mediaUrl.size() < 4000
+        && request.resource.data.callStatus is string
+        && request.resource.data.callStatus.size() < 20
+        && request.resource.data.command is string
+        && request.resource.data.command.size() < 40
+        && request.resource.data.callId is string
+        && request.resource.data.callId.size() < 80
+        && request.resource.data.read == false
+        && request.resource.data.createdAt == request.time;
+    }
+
+    function callLogMatches(pageId, roleField) {
+      return request.resource.data.callId.size() > 0
+        && exists(/databases/$(database)/documents/calls/$(request.resource.data.callId))
+        && get(/databases/$(database)/documents/calls/$(request.resource.data.callId)).data[roleField] == request.auth.uid
+        && get(/databases/$(database)/documents/calls/$(request.resource.data.callId)).data.pageId == pageId;
+    }
+
+    function visitorInbox(pageId) {
+      return (request.resource.data.type == 'text' && request.resource.data.text.size() > 0)
+        || (
+          request.resource.data.type in ['photo', 'video']
+          && request.resource.data.mediaUrl.size() > 0
+          && request.resource.data.mediaPath.matches('^inbox/' + pageId + '/' + request.auth.uid + '/.+')
+        )
+        || (request.resource.data.type == 'command' && request.resource.data.command.size() > 0)
+        || (request.resource.data.type == 'call' && callLogMatches(pageId, 'callerId'));
+    }
+
+    function callerCallUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'inboxLogged', 'endedAt'])
+        && request.resource.data.inboxLogged is bool
+        && (
+          (resource.data.status == 'ringing' && request.resource.data.status in ['missed', 'ended'])
+          || (resource.data.status == 'active' && request.resource.data.status == 'ended')
+          || request.resource.data.status == resource.data.status
+        );
+    }
+
+    function ownerCallUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'inboxLogged', 'endedAt'])
+        && request.resource.data.inboxLogged is bool
+        && (
+          (resource.data.status == 'ringing' && request.resource.data.status in ['active', 'declined', 'ended', 'missed'])
+          || (resource.data.status == 'active' && request.resource.data.status == 'ended')
+          || request.resource.data.status == resource.data.status
+        );
+    }
+
+    match /users/{uid} {
+      allow read: if isUid(uid);
+      allow create, update: if isUid(uid)
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() < 81
+        && request.resource.data.email is string
+        && request.resource.data.email.size() < 200
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() < 4000;
+    }
+
+    match /slugs/{slug} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['pageId', 'ownerId'])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.pageId == request.auth.uid;
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+      allow update: if false;
+    }
+
+    match /pages/{pageId} {
+      allow read: if resource == null
+        || resource.data.published == true
+        || (request.auth != null && resource.data.ownerId == request.auth.uid);
+      allow create: if isUid(pageId)
+        && request.resource.data.ownerId == request.auth.uid
+        && validPage(request.resource.data);
+      allow update: if isUid(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validPage(request.resource.data);
+
+      match /inbox/{itemId} {
+        allow read: if pageExists(pageId) && isUid(pageData(pageId).ownerId);
+        allow update: if pageExists(pageId)
+          && isUid(pageData(pageId).ownerId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read is bool;
+        allow delete: if pageExists(pageId) && isUid(pageData(pageId).ownerId);
+        allow create: if signedIn()
+          && pageExists(pageId)
+          && pageData(pageId).published == true
+          && validInbox()
+          && (
+            (request.resource.data.callerId == request.auth.uid && visitorInbox(pageId))
+            || (isUid(pageData(pageId).ownerId) && request.resource.data.type == 'call' && request.resource.data.callId.size() > 0)
+          );
+      }
+
+      match /chats/{visitorId} {
+        allow read: if signedIn() && (request.auth.uid == visitorId || (pageExists(pageId) && isUid(pageData(pageId).ownerId)));
+        allow create: if signedIn()
+          && request.auth.uid == visitorId
+          && pageExists(pageId)
+          && pageData(pageId).published == true
+          && request.resource.data.keys().hasOnly(['visitorId', 'visitorName', 'lastText', 'lastAt', 'ownerUnread', 'visitorUnread'])
+          && request.resource.data.visitorId == visitorId
+          && request.resource.data.visitorName is string
+          && request.resource.data.visitorName.size() > 0
+          && request.resource.data.visitorName.size() < 80
+          && request.resource.data.lastText is string
+          && request.resource.data.lastText.size() > 0
+          && request.resource.data.lastText.size() < 2001
+          && request.resource.data.lastAt == request.time
+          && request.resource.data.ownerUnread == true
+          && request.resource.data.visitorUnread == false;
+        allow update: if signedIn() && (
+          (
+            request.auth.uid == visitorId
+            && request.resource.data.visitorId == resource.data.visitorId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visitorName', 'lastText', 'lastAt', 'ownerUnread', 'visitorUnread'])
+            && request.resource.data.visitorName is string
+            && request.resource.data.visitorName.size() > 0
+            && request.resource.data.visitorName.size() < 80
+            && request.resource.data.lastText is string
+            && request.resource.data.lastText.size() < 2001
+            && (
+              (
+                request.resource.data.lastText.size() > 0
+                && request.resource.data.lastAt == request.time
+                && request.resource.data.ownerUnread == true
+                && request.resource.data.visitorUnread == false
+              )
+              || (
+                request.resource.data.lastText == resource.data.lastText
+                && request.resource.data.lastAt == resource.data.lastAt
+                && request.resource.data.visitorName == resource.data.visitorName
+                && request.resource.data.ownerUnread == resource.data.ownerUnread
+                && request.resource.data.visitorUnread == false
+              )
+            )
+          )
+          || (
+            pageExists(pageId)
+            && isUid(pageData(pageId).ownerId)
+            && request.resource.data.visitorId == resource.data.visitorId
+            && request.resource.data.visitorName == resource.data.visitorName
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastText', 'lastAt', 'ownerUnread', 'visitorUnread'])
+            && (
+              (
+                request.resource.data.lastText is string
+                && request.resource.data.lastText.size() > 0
+                && request.resource.data.lastText.size() < 2001
+                && request.resource.data.lastAt == request.time
+                && request.resource.data.ownerUnread == false
+                && request.resource.data.visitorUnread == true
+              )
+              || (
+                request.resource.data.lastText == resource.data.lastText
+                && request.resource.data.lastAt == resource.data.lastAt
+                && request.resource.data.visitorUnread == resource.data.visitorUnread
+                && request.resource.data.ownerUnread == false
+              )
+            )
+          )
+        );
+
+        match /messages/{messageId} {
+          allow read: if signedIn() && (request.auth.uid == visitorId || (pageExists(pageId) && isUid(pageData(pageId).ownerId)));
+          allow create: if signedIn()
+            && pageExists(pageId)
+            && pageData(pageId).published == true
+            && exists(/databases/$(database)/documents/pages/$(pageId)/chats/$(visitorId))
+            && request.resource.data.keys().hasOnly(['from', 'senderId', 'text', 'createdAt'])
+            && request.resource.data.senderId == request.auth.uid
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() < 2001
+            && request.resource.data.createdAt == request.time
+            && (
+              (request.auth.uid == visitorId && request.resource.data.from == 'visitor')
+              || (isUid(pageData(pageId).ownerId) && request.resource.data.from == 'owner')
+            );
+        }
+      }
+
+      match /commands/{commandId} {
+        allow read: if pageExists(pageId) && isUid(pageData(pageId).ownerId);
+        allow create: if signedIn()
+          && pageExists(pageId)
+          && pageData(pageId).published == true
+          && request.resource.data.keys().hasOnly(['widgetId', 'command', 'callerId', 'callerName', 'status', 'createdAt'])
+          && request.resource.data.callerId == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && request.resource.data.widgetId is string
+          && request.resource.data.command is string
+          && request.resource.data.command.matches('^[a-z][a-z0-9_-]{0,39}$')
+          && request.resource.data.callerName is string
+          && request.resource.data.callerName.size() > 0
+          && request.resource.data.callerName.size() < 80
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.command in pageData(pageId).allowedCommands
+          && pageData(pageId).allowedCommands[request.resource.data.command] == request.resource.data.widgetId;
+        allow update, delete: if pageExists(pageId) && isUid(pageData(pageId).ownerId);
+      }
+    }
+
+    match /presence/{uid} {
+      allow read: if true;
+      allow create, update: if isUid(uid)
+        && request.resource.data.keys().hasOnly(['pageId', 'status', 'lastSeen'])
+        && request.resource.data.pageId == uid
+        && request.resource.data.status in ['available', 'busy', 'offline']
+        && request.resource.data.lastSeen == request.time;
+    }
+
+    match /calls/{callId} {
+      allow read: if signedIn()
+        && (resource.data.ownerId == request.auth.uid || resource.data.callerId == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['pageId', 'ownerId', 'callerId', 'callerName', 'media', 'videoQuality', 'status', 'inboxLogged', 'createdAt'])
+        && request.resource.data.callerId == request.auth.uid
+        && request.resource.data.status == 'ringing'
+        && request.resource.data.media in ['audio', 'video']
+        && request.resource.data.videoQuality == pageVideoQuality(request.resource.data.pageId)
+        && request.resource.data.inboxLogged == false
+        && request.resource.data.callerName is string
+        && request.resource.data.callerName.size() > 0
+        && request.resource.data.callerName.size() < 80
+        && request.resource.data.createdAt == request.time
+        && pageExists(request.resource.data.pageId)
+        && pageData(request.resource.data.pageId).published == true
+        && pageData(request.resource.data.pageId).ownerId == request.resource.data.ownerId;
+      allow update: if signedIn() && (
+        (resource.data.callerId == request.auth.uid && callerCallUpdate())
+        || (resource.data.ownerId == request.auth.uid && ownerCallUpdate())
+      );
+    }
+  }
+}

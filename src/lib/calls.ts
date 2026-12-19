@@ -1,0 +1,50 @@
+import {
+  collection,
+  doc,
+  runTransaction,
+  serverTimestamp,
+  type UpdateData,
+  type DocumentData,
+} from 'firebase/firestore'
+import { db } from './firebase'
+import type { CallMedia, CallStatus } from './types'
+
+export function callSummary(media: CallMedia, status: CallStatus | string): string {
+  const kind = media === 'video' ? 'Video call' : 'Audio call'
+  if (status === 'missed') return `${kind} missed`
+  if (status === 'declined') return `${kind} declined`
+  if (status === 'ended') return `${kind} ended`
+  return kind
+}
+
+export async function settleCall(callId: string, nextStatus: 'ended' | 'missed' | 'declined') {
+  const callRef = doc(db, 'calls', callId)
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(callRef)
+    if (!snap.exists()) return
+    const data = snap.data()
+    const status = data.status === 'ringing' || data.status === 'active' ? nextStatus : String(data.status)
+    const patch: UpdateData<DocumentData> = {}
+    if (data.status === 'ringing' || data.status === 'active') {
+      patch.status = nextStatus
+      patch.endedAt = serverTimestamp()
+    }
+    if (!data.inboxLogged) {
+      patch.inboxLogged = true
+      tx.set(doc(collection(db, 'pages', String(data.pageId), 'inbox')), {
+        type: 'call',
+        callerId: data.callerId,
+        callerName: data.callerName || 'Visitor',
+        text: callSummary(data.media, status),
+        mediaPath: '',
+        mediaUrl: '',
+        callStatus: status,
+        command: '',
+        callId,
+        createdAt: serverTimestamp(),
+        read: false,
+      })
+    }
+    if (Object.keys(patch).length > 0) tx.update(callRef, patch)
+  })
+}
