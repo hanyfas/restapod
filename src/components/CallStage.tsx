@@ -1,10 +1,10 @@
 import type { CallSession } from '../call/CallProvider'
-import { Phone, PhoneOff, Video } from 'lucide-react'
+import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 function StreamMedia({ stream, muted, cover }: { stream: MediaStream | null; muted?: boolean; cover?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null)
-  const trackKey = stream?.getTracks().map((track) => track.id).join(',') ?? ''
+  const trackKey = stream?.getTracks().map((track) => `${track.id}:${track.readyState}:${track.enabled}`).join(',') ?? ''
   useEffect(() => {
     const node = ref.current
     if (!node) return
@@ -27,13 +27,16 @@ interface CallStageProps {
   onHangUp: () => void
   onAnswer: (camera: boolean) => void
   onToggleMic: () => void
+  onToggleCamera: () => void
   onDecline: () => void
 }
 
-export function CallStage({ session, onHangUp, onAnswer, onToggleMic, onDecline }: CallStageProps) {
+const iconButton = 'grid size-14 place-items-center rounded-full text-white'
+
+export function CallStage({ session, onHangUp, onAnswer, onToggleMic, onToggleCamera, onDecline }: CallStageProps) {
   const showStage = session.phase === 'outgoing' || session.phase === 'connecting' || session.phase === 'active' || session.phase === 'ending'
   const videoCall = session.media === 'video'
-  const localVideo = Boolean(session.localStream?.getVideoTracks().length)
+  const localVideo = Boolean(session.localStream?.getVideoTracks().some((track) => track.readyState === 'live'))
   return (
     <>
       {session.phase === 'incoming' && (
@@ -41,12 +44,12 @@ export function CallStage({ session, onHangUp, onAnswer, onToggleMic, onDecline 
           <div className="mx-auto flex max-w-lg flex-col gap-3 rounded-3xl bg-stone-950 px-4 py-4 text-stone-50 shadow-2xl">
             <div className="min-w-0">
               <p className="text-xs uppercase tracking-wide text-stone-400">{videoCall ? 'Video call' : 'Audio call'}</p>
-              <p className="truncate font-medium">{session.callerName || 'Visitor'}</p>
+              <p className="truncate font-medium">{session.callerName || 'Visitor'}{session.codeId ? ` · ${session.codeId}` : ''}</p>
             </div>
             <div className="flex items-center justify-center gap-4">
               <button
                 type="button"
-                className="grid size-14 place-items-center rounded-full bg-red-600 text-white"
+                className={`${iconButton} bg-red-600`}
                 data-testid="call-decline"
                 aria-label="Decline"
                 onClick={onDecline}
@@ -66,7 +69,7 @@ export function CallStage({ session, onHangUp, onAnswer, onToggleMic, onDecline 
               )}
               <button
                 type="button"
-                className="grid size-14 place-items-center rounded-full bg-emerald-600 text-white"
+                className={`${iconButton} bg-emerald-600`}
                 data-testid="call-answer"
                 aria-label={videoCall ? 'Answer with video' : 'Answer'}
                 onClick={() => onAnswer(true)}
@@ -90,10 +93,11 @@ export function CallStage({ session, onHangUp, onAnswer, onToggleMic, onDecline 
                   <div>
                     <div className="mx-auto mb-3 size-20 rounded-full bg-orange-700/80" />
                     <p className="font-display text-3xl">{session.callerName || 'Visitor'}</p>
+                    {session.codeId && <p className="mt-1 text-sm text-stone-300">{session.codeId}</p>}
                   </div>
                 </div>
               )}
-              {videoCall && localVideo && (
+              {videoCall && localVideo && !session.cameraOff && (
                 <div className="absolute right-4 bottom-4 z-10 h-28 w-20">
                   <div className="relative h-full w-full overflow-hidden rounded-2xl border border-white/30">
                     <StreamMedia stream={session.localStream} muted cover />
@@ -109,19 +113,41 @@ export function CallStage({ session, onHangUp, onAnswer, onToggleMic, onDecline 
             {session.micMuted && session.phase !== 'ending' && (
               <p className="text-sm text-orange-200" data-testid="mic-muted">Microphone muted</p>
             )}
+            {session.error && session.phase !== 'ending' && (
+              <p className="text-sm text-red-300" role="alert">{session.error}</p>
+            )}
             {session.phase !== 'ending' && (
-              <div className="flex gap-3">
+              <div className="flex items-center justify-center gap-4">
                 <button
                   type="button"
-                  className={`rounded-full px-5 py-3 ${session.micMuted ? 'bg-orange-700' : 'bg-stone-800'}`}
+                  className={`${iconButton} ${session.micMuted ? 'bg-orange-700' : 'bg-stone-800'}`}
                   data-testid="call-mute"
+                  aria-label={session.micMuted ? 'Unmute' : 'Mute'}
                   aria-pressed={session.micMuted}
                   onClick={onToggleMic}
                 >
-                  {session.micMuted ? 'Unmute' : 'Mute'}
+                  {session.micMuted ? <MicOff size={24} /> : <Mic size={24} />}
                 </button>
-                <button type="button" className="rounded-full bg-red-600 px-6 py-3" data-testid="call-hangup" onClick={onHangUp}>
-                  Hang up
+                {videoCall && (
+                  <button
+                    type="button"
+                    className={`${iconButton} ${session.cameraOff ? 'bg-orange-700' : 'bg-stone-800'}`}
+                    data-testid="call-camera"
+                    aria-label={session.cameraOff ? 'Add video' : 'Stop video'}
+                    aria-pressed={session.cameraOff}
+                    onClick={onToggleCamera}
+                  >
+                    {session.cameraOff ? <VideoOff size={24} /> : <Video size={24} />}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`${iconButton} bg-red-600`}
+                  data-testid="call-hangup"
+                  aria-label="Hang up"
+                  onClick={onHangUp}
+                >
+                  <PhoneOff size={24} />
                 </button>
               </div>
             )}

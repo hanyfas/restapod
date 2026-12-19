@@ -62,7 +62,7 @@ export function ChatPage() {
                   <span className="font-medium">{thread.visitorName}</span>
                   {thread.ownerUnread && <span className="size-2 rounded-full bg-orange-500" aria-label="Unread" />}
                 </span>
-                <span className="mt-1 block truncate text-sm opacity-70">{thread.lastText}</span>
+                <span className="mt-1 block truncate text-sm opacity-70">{thread.codeId ? `${thread.codeId} · ` : ''}{thread.lastText}</span>
               </button>
             </li>
           ))}
@@ -70,7 +70,7 @@ export function ChatPage() {
         {selected && page && user ? (
           <ChatWall
             title={selected.visitorName}
-            subtitle="Visitor conversation"
+            subtitle={selected.codeId ? selected.codeId : 'Visitor conversation'}
             messages={messages}
             self="owner"
             error={error}

@@ -56,7 +56,7 @@ export function NotificationBell({ pageId, ownerId }: { pageId: string; ownerId:
       setCalls(
         snap.docs.map((item) => ({
           id: item.id,
-          text: `${item.data().callerName || 'Visitor'} is calling`,
+          text: `${item.data().callerName || 'Visitor'}${item.data().codeId ? ` · ${item.data().codeId}` : ''} is calling`,
           href: '/app',
         })),
       )

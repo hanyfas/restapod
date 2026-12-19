@@ -13,6 +13,7 @@ import type { PageRecord } from '../lib/types'
 const tabs = [
   { to: '/app', label: 'Home', end: true },
   { to: '/app/edit', label: 'Edit', end: false },
+  { to: '/app/widgets', label: 'Widgets', end: false },
   { to: '/app/chat', label: 'Chat', end: false },
   { to: '/app/inbox', label: 'Inbox', end: false },
 ] as const
@@ -132,7 +133,7 @@ export function AppLayout() {
             </nav>
           )}
         </header>
-        <div className="mx-auto max-w-6xl px-4 pb-16 pt-5 sm:px-5 md:pt-0">
+        <div className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-5 md:pt-8">
           {error && (
             <div className="mb-4 max-w-xl rounded-2xl bg-stone-900 p-4 text-red-300" role="alert">
               <p>{error}</p>

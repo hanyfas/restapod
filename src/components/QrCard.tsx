@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
 import QRCode from 'qrcode'
+import { publicPageUrl } from '../lib/subqr'
 
 export function QrCard({ slug }: { slug: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const url = `${window.location.origin}/p/${slug}`
+  const url = publicPageUrl(window.location.origin, slug)
 
   useEffect(() => {
     const canvas = canvasRef.current

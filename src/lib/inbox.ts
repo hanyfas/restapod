@@ -5,6 +5,7 @@ interface VisitorNote {
   pageId: string
   callerId: string
   callerName: string
+  codeId?: string
 }
 
 export async function sendTextMessage(note: VisitorNote, text: string) {
@@ -18,6 +19,7 @@ export async function sendTextMessage(note: VisitorNote, text: string) {
     callStatus: '',
     command: '',
     callId: '',
+    codeId: note.codeId ?? '',
     createdAt: serverTimestamp(),
     read: false,
   })
@@ -39,6 +41,7 @@ export async function sendMediaMessage(
     callStatus: '',
     command: '',
     callId: '',
+    codeId: note.codeId ?? '',
     createdAt: serverTimestamp(),
     read: false,
   })
@@ -52,6 +55,7 @@ export async function sendCloudCommand(note: VisitorNote, widgetId: string, comm
     command,
     callerId: note.callerId,
     callerName: note.callerName,
+    codeId: note.codeId ?? '',
     status: 'pending',
     createdAt: serverTimestamp(),
   })
@@ -65,6 +69,7 @@ export async function sendCloudCommand(note: VisitorNote, widgetId: string, comm
     callStatus: '',
     command,
     callId: '',
+    codeId: note.codeId ?? '',
     createdAt: serverTimestamp(),
     read: false,
   })

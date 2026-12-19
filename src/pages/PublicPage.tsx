@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { onAuthStateChanged, signInAnonymously } from 'firebase/auth'
 import { doc, onSnapshot } from 'firebase/firestore'
-import { useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useCall } from '../call/CallProvider'
 import { ChatWall } from '../components/ChatWall'
 import { PageCanvas } from '../components/PageCanvas'
@@ -13,6 +13,7 @@ import { sendCloudCommand, sendMediaMessage, sendTextMessage } from '../lib/inbo
 import { uploadInboxMedia } from '../lib/media'
 import { getPublishedPage } from '../lib/pages'
 import type { PageRecord, Widget } from '../lib/types'
+import { publicPagePath, readCodeIdentifier } from '../lib/subqr'
 import { commandKey } from '../lib/widgets'
 
 type Dialog =
@@ -24,6 +25,9 @@ type Dialog =
 
 export function PublicPage() {
   const { slug = '' } = useParams()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const codeIdentifier = readCodeIdentifier(location.search)
   const { startCall } = useCall()
   const [page, setPage] = useState<PageRecord | null>(null)
   const [missing, setMissing] = useState(false)
@@ -117,6 +121,7 @@ export function PublicPage() {
         media: widget.type === 'video_call' ? 'video' : 'audio',
         videoQuality: page.videoQuality,
         callerName: name,
+        codeId: codeIdentifier,
       })
       return
     }
@@ -132,6 +137,14 @@ export function PublicPage() {
     }
     if (widget.type === 'whatsapp') {
       setNotice('WhatsApp is not set up on this page yet.')
+      return
+    }
+    if (widget.type === 'images') {
+      navigate(publicPagePath(slug, codeIdentifier, `images/${widget.id}`))
+      return
+    }
+    if (widget.type === 'pdf') {
+      navigate(publicPagePath(slug, codeIdentifier, `pdf/${widget.id}`))
       return
     }
     if (!rememberName()) return
@@ -158,7 +171,7 @@ export function PublicPage() {
     setBusy(true)
     setError('')
     try {
-      const note = { pageId: page.id, callerId: user.uid, callerName: name }
+      const note = { pageId: page.id, callerId: user.uid, callerName: name, codeId: codeIdentifier }
       if (dialog.kind === 'message') {
         const body = text.trim()
         if (!body) throw new Error('Write a message first.')
@@ -208,6 +221,7 @@ export function PublicPage() {
         widgets={page.widgets}
         mode="live"
         presenceLabel={presenceLabel}
+        codeIdentifier={codeIdentifier}
         onWidget={onWidget}
       >
         <label className="block text-sm">
@@ -250,7 +264,7 @@ export function PublicPage() {
                 if (!name || !user) throw new Error('Add your name first.')
                 setChatError('')
                 try {
-                  await sendVisitorChat(page.id, user.uid, name, body)
+                  await sendVisitorChat(page.id, user.uid, name, body, codeIdentifier)
                 } catch (caught) {
                   setChatError(errorMessage(caught))
                   throw caught

@@ -13,7 +13,10 @@ import { db } from './firebase'
 import { makeSlug, slugPattern } from './ids'
 import { defaultTheme, normalizeTheme } from './theme'
 import { normalizeVideoQuality, type PageRecord, type Widget } from './types'
-import { buildAllowedCommands, defaultWidgets, validateWidgets } from './widgets'
+import { widgetTextAlign, widgetTextColor, widgetTextFont, widgetTextHtml, widgetTextSize } from './text'
+import { pageSubQrs } from './subqr'
+import { buildAllowedCommands, galleryAutoSlide, galleryDisplay, galleryFit, gallerySlideEffect, gallerySlideSeconds, menuCategories, menuCurrency, menuItems, validateWidgets, widgetImages, widgetPdfPages, widgetPdfPath, widgetPdfUrl } from './widgets'
+import type { SubQr } from './types'
 
 export interface PageDraft {
   slug: string
@@ -39,6 +42,7 @@ export function toPage(id: string, data: DocumentData): PageRecord {
     theme: normalizeTheme(data.theme),
     widgets: Array.isArray(data.widgets) ? data.widgets : [],
     allowedCommands: data.allowedCommands ?? {},
+    subQrs: pageSubQrs(data.subQrs),
   }
 }
 
@@ -76,8 +80,9 @@ export async function ensurePage(user: User): Promise<void> {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
         theme: defaultTheme,
-        widgets: defaultWidgets(),
+        widgets: [],
         allowedCommands: {},
+        subQrs: [],
       })
       tx.set(doc(db, 'slugs', slug), { pageId: user.uid, ownerId: user.uid })
     })
@@ -132,10 +137,37 @@ export async function savePage(uid: string, currentSlug: string, draft: PageDraf
     ...widget,
     label: widget.label.trim(),
     order,
+    hidden: widget.hidden === true,
     config: {
       ...(widget.config.phone != null ? { phone: widget.config.phone.trim() } : {}),
       ...(widget.config.prefill != null ? { prefill: widget.config.prefill.trim() } : {}),
       ...(widget.config.command != null ? { command: widget.config.command.trim().toLowerCase() } : {}),
+      ...(widget.type === 'images' ? { images: widgetImages(widget), display: galleryDisplay(widget), fit: galleryFit(widget), autoSlide: galleryAutoSlide(widget), slideSeconds: gallerySlideSeconds(widget), slideEffect: gallerySlideEffect(widget) } : {}),
+      ...(widget.type === 'pdf' ? { pdfUrl: widgetPdfUrl(widget), pdfPath: widgetPdfPath(widget), pages: widgetPdfPages(widget), display: galleryDisplay(widget) } : {}),
+      ...(widget.type === 'menu'
+        ? {
+            currency: menuCurrency(widget),
+            categories: menuCategories(widget).map((category) => ({ id: category.id, name: category.name.trim() })),
+            items: menuItems(widget).map((item) => ({
+              id: item.id,
+              categoryId: item.categoryId,
+              name: item.name.trim(),
+              description: item.description.trim(),
+              price: item.price.trim(),
+              imageUrl: item.imageUrl.trim(),
+            })),
+          }
+        : {}),
+      ...(widget.type === 'text'
+        ? {
+            textHtml: widgetTextHtml(widget),
+            textFont: widgetTextFont(widget),
+            textSize: widgetTextSize(widget),
+            textAlign: widgetTextAlign(widget),
+            color: widgetTextColor(widget),
+          }
+        : {}),
+      ...(widget.type === 'data' ? { dataSource: 'code' as const } : {}),
     },
   }))
 
@@ -162,4 +194,10 @@ export async function savePage(uid: string, currentSlug: string, draft: PageDraf
       updatedAt: serverTimestamp(),
     })
   })
+}
+
+export async function saveSubQrs(uid: string, subQrs: SubQr[]): Promise<void> {
+  const next = pageSubQrs(subQrs)
+  if (next.length !== subQrs.length) throw new Error('Each sub QR needs a unique code identifier.')
+  await setDoc(doc(db, 'pages', uid), { subQrs: next, updatedAt: serverTimestamp() }, { merge: true })
 }

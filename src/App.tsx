@@ -5,8 +5,11 @@ import { firebaseConfigured } from './lib/firebase'
 import { AppLayout, RequireOwner } from './pages/AppLayout'
 import { DashboardPage } from './pages/DashboardPage'
 import { EditorPage } from './pages/EditorPage'
+import { WidgetsPage } from './pages/WidgetsPage'
 import { ChatPage } from './pages/ChatPage'
 import { InboxPage } from './pages/InboxPage'
+import { GalleryPage } from './pages/GalleryPage'
+import { PdfPage } from './pages/PdfPage'
 import { PublicPage } from './pages/PublicPage'
 import { SignInPage } from './pages/SignInPage'
 
@@ -28,9 +31,14 @@ export default function App() {
             >
               <Route index element={<DashboardPage />} />
               <Route path="edit" element={<EditorPage />} />
+              <Route path="widgets" element={<WidgetsPage />} />
               <Route path="chat" element={<ChatPage />} />
               <Route path="inbox" element={<InboxPage />} />
             </Route>
+            <Route path="/p/:slug/images/:widgetId" element={<GalleryPage />} />
+            <Route path="/p/:slug/images" element={<GalleryPage />} />
+            <Route path="/p/:slug/pdf/:widgetId" element={<PdfPage />} />
+            <Route path="/p/:slug/pdf" element={<PdfPage />} />
             <Route path="/p/:slug" element={<PublicPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

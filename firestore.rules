@@ -62,12 +62,19 @@ service cloud.firestore {
         && data.widgets is list
         && data.widgets.size() < 24
         && data.allowedCommands is map
+        && (!('subQrs' in data) || (data.subQrs is list && data.subQrs.size() <= 40))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
+    function optionalCodeId() {
+      return !('codeId' in request.resource.data)
+        || (request.resource.data.codeId is string && request.resource.data.codeId.size() < 33);
+    }
+
     function validInbox() {
-      return request.resource.data.keys().hasOnly(['type', 'callerId', 'callerName', 'text', 'mediaPath', 'mediaUrl', 'callStatus', 'command', 'callId', 'createdAt', 'read'])
+      return request.resource.data.keys().hasOnly(['type', 'callerId', 'callerName', 'text', 'mediaPath', 'mediaUrl', 'callStatus', 'command', 'callId', 'codeId', 'createdAt', 'read'])
+        && optionalCodeId()
         && request.resource.data.type in ['text', 'photo', 'video', 'voice', 'call', 'command']
         && request.resource.data.callerName is string
         && request.resource.data.callerName.size() > 0
@@ -203,11 +210,12 @@ service cloud.firestore {
           && request.auth.uid == visitorId
           && pageExists(pageId)
           && pageData(pageId).published == true
-          && request.resource.data.keys().hasOnly(['visitorId', 'visitorName', 'lastText', 'lastAt', 'ownerUnread', 'visitorUnread'])
+          && request.resource.data.keys().hasOnly(['visitorId', 'visitorName', 'codeId', 'lastText', 'lastAt', 'ownerUnread', 'visitorUnread'])
           && request.resource.data.visitorId == visitorId
           && request.resource.data.visitorName is string
           && request.resource.data.visitorName.size() > 0
           && request.resource.data.visitorName.size() < 80
+          && optionalCodeId()
           && request.resource.data.lastText is string
           && request.resource.data.lastText.size() > 0
           && request.resource.data.lastText.size() < 2001
@@ -218,10 +226,11 @@ service cloud.firestore {
           (
             request.auth.uid == visitorId
             && request.resource.data.visitorId == resource.data.visitorId
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visitorName', 'lastText', 'lastAt', 'ownerUnread', 'visitorUnread'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visitorName', 'codeId', 'lastText', 'lastAt', 'ownerUnread', 'visitorUnread'])
             && request.resource.data.visitorName is string
             && request.resource.data.visitorName.size() > 0
             && request.resource.data.visitorName.size() < 80
+            && optionalCodeId()
             && request.resource.data.lastText is string
             && request.resource.data.lastText.size() < 2001
             && (
@@ -289,7 +298,7 @@ service cloud.firestore {
         allow create: if signedIn()
           && pageExists(pageId)
           && pageData(pageId).published == true
-          && request.resource.data.keys().hasOnly(['widgetId', 'command', 'callerId', 'callerName', 'status', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['widgetId', 'command', 'callerId', 'callerName', 'codeId', 'status', 'createdAt'])
           && request.resource.data.callerId == request.auth.uid
           && request.resource.data.status == 'pending'
           && request.resource.data.widgetId is string
@@ -298,6 +307,7 @@ service cloud.firestore {
           && request.resource.data.callerName is string
           && request.resource.data.callerName.size() > 0
           && request.resource.data.callerName.size() < 80
+          && optionalCodeId()
           && request.resource.data.createdAt == request.time
           && request.resource.data.command in pageData(pageId).allowedCommands
           && pageData(pageId).allowedCommands[request.resource.data.command] == request.resource.data.widgetId;
@@ -318,7 +328,7 @@ service cloud.firestore {
       allow read: if signedIn()
         && (resource.data.ownerId == request.auth.uid || resource.data.callerId == request.auth.uid);
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['pageId', 'ownerId', 'callerId', 'callerName', 'media', 'videoQuality', 'status', 'inboxLogged', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['pageId', 'ownerId', 'callerId', 'callerName', 'codeId', 'media', 'videoQuality', 'status', 'inboxLogged', 'createdAt'])
         && request.resource.data.callerId == request.auth.uid
         && request.resource.data.status == 'ringing'
         && request.resource.data.media in ['audio', 'video']
@@ -327,6 +337,7 @@ service cloud.firestore {
         && request.resource.data.callerName is string
         && request.resource.data.callerName.size() > 0
         && request.resource.data.callerName.size() < 80
+        && optionalCodeId()
         && request.resource.data.createdAt == request.time
         && pageExists(request.resource.data.pageId)
         && pageData(request.resource.data.pageId).published == true

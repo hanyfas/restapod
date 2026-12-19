@@ -25,7 +25,7 @@ import { errorMessage } from '../lib/errors'
 import { startRing, stopRing, unlockRing } from '../lib/ring'
 import { addCallerCandidate, addOwnerCandidate, saveAnswer, saveOffer, settleCall } from '../lib/calls'
 import { loadIceServers } from '../lib/ice'
-import { PeerCall } from '../lib/peer'
+import { applyVideoQuality, PeerCall, requestCallCamera, requestCallMedia } from '../lib/peer'
 import { normalizeVideoQuality, type CallMedia, type CallStatus, type VideoQuality } from '../lib/types'
 
 type Phase = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'active' | 'ending'
@@ -36,6 +36,7 @@ export interface CallSession {
   role: 'caller' | 'owner' | null
   media: CallMedia
   callerName: string
+  codeId: string
   localStream: MediaStream | null
   remoteStream: MediaStream | null
   micMuted: boolean
@@ -62,6 +63,7 @@ interface StartCallInput {
   media: CallMedia
   videoQuality: VideoQuality
   callerName: string
+  codeId?: string
 }
 
 interface CallContextValue {
@@ -69,6 +71,7 @@ interface CallContextValue {
   startCall: (input: StartCallInput) => Promise<void>
   answerCall: (options?: { camera?: boolean }) => Promise<void>
   toggleMic: () => Promise<void>
+  toggleCamera: () => Promise<void>
   declineCall: () => Promise<void>
   hangUp: () => Promise<void>
   startPresence: (pageId: string) => void
@@ -81,6 +84,7 @@ const emptySession: CallSession = {
   role: null,
   media: 'audio',
   callerName: '',
+  codeId: '',
   localStream: null,
   remoteStream: null,
   micMuted: false,
@@ -149,6 +153,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const finishRef = useRef<(status: 'ended' | 'missed' | 'declined', info: string) => Promise<void>>(async () => {})
   const sessionCallId = useRef<string | null>(null)
   const micMutedRef = useRef(false)
+  const cameraOffRef = useRef(false)
+  const videoQualityRef = useRef<VideoQuality>('standard')
   sessionCallId.current = session.callId
 
   const flushPresence = useCallback(async () => {
@@ -340,7 +346,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   }, [flushPresence, releasePeer, showEnding])
 
   const startCall = useCallback(
-    async ({ pageId, ownerId, media, videoQuality, callerName }: StartCallInput) => {
+    async ({ pageId, ownerId, media, videoQuality, callerName, codeId = '' }: StartCallInput) => {
       if (phaseRef.current !== 'idle') return
       const user = auth.currentUser
       if (!user) {
@@ -349,21 +355,27 @@ export function CallProvider({ children }: { children: ReactNode }) {
       }
       phaseRef.current = 'outgoing'
       micMutedRef.current = false
+      cameraOffRef.current = false
+      videoQualityRef.current = videoQuality
       unlockRing()
       startRing('outgoing')
       live.current.role = 'caller'
       live.current.media = media
       live.current.offerGen = 0
       live.current.answerGen = 0
+      const mediaPromise = requestCallMedia(media === 'video', videoQuality)
       setSession({
         ...emptySession,
         phase: 'outgoing',
         role: 'caller',
         media,
         callerName,
+        codeId,
         info: 'Calling…',
       })
+      let localStream: MediaStream | null = null
       try {
+        localStream = await mediaPromise
         const callRef = doc(collection(db, 'calls'))
         live.current.callId = callRef.id
         await setDoc(callRef, {
@@ -371,6 +383,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           ownerId,
           callerId: user.uid,
           callerName,
+          codeId,
           media,
           videoQuality,
           status: 'ringing',
@@ -380,7 +393,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         const iceServers = await loadIceServers(callRef.id)
         const peer = createPeer(iceServers)
         live.current.peer = peer
-        const localStream = await peer.openMedia(media === 'video', videoQuality, media === 'video')
+        peer.attachMedia(localStream, videoQuality, media === 'video')
         setSession((current) => ({ ...current, localStream, callId: callRef.id }))
         peer.listenLocalCandidates((candidate) => {
           void addCallerCandidate(callRef.id, candidate).catch((error) => console.error(error))
@@ -398,6 +411,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         console.error(error)
         stopRing()
+        localStream?.getTracks().forEach((track) => track.stop())
         const callId = live.current.callId
         releasePeer()
         if (callId) void settleCall(callId, 'ended').catch(() => undefined)
@@ -414,25 +428,33 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (!callId || phaseRef.current !== 'incoming') return
     const withCamera = options?.camera !== false
     micMutedRef.current = false
+    cameraOffRef.current = live.current.media === 'video' && !withCamera
     phaseRef.current = 'connecting'
+    const cameraOn = live.current.media === 'video' && withCamera
+    const mediaPromise = requestCallMedia(cameraOn, 'standard')
     setSession((current) => ({ ...current, phase: 'connecting', info: 'Connecting…', error: '' }))
+    let localStream: MediaStream | null = null
     try {
+      localStream = await mediaPromise
       const snap = await getDoc(doc(db, 'calls', callId))
       if (!snap.exists() || snap.data().status !== 'ringing') {
+        localStream.getTracks().forEach((track) => track.stop())
         phaseRef.current = 'idle'
         live.current.callId = null
         setSession(emptySession)
         return
       }
       const data = snap.data()
+      const quality = normalizeVideoQuality(data.videoQuality)
+      videoQualityRef.current = quality
+      if (cameraOn) await applyVideoQuality(localStream, quality)
       const iceServers = await loadIceServers(callId)
       const peer = createPeer(iceServers)
       live.current.peer = peer
       live.current.media = data.media
       live.current.offerGen = 0
       live.current.answerGen = 0
-      const cameraOn = data.media === 'video' && withCamera
-      const localStream = await peer.openMedia(cameraOn, normalizeVideoQuality(data.videoQuality), data.media === 'video')
+      peer.attachMedia(localStream, quality, data.media === 'video')
       setSession((current) => ({
         ...current,
         media: data.media,
@@ -459,6 +481,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       }, 25000)
     } catch (error) {
       console.error(error)
+      if (!live.current.peer) localStream?.getTracks().forEach((track) => track.stop())
       const failedId = live.current.callId
       live.current.unsubs.forEach((unsub) => unsub())
       live.current.unsubs = []
@@ -498,6 +521,32 @@ export function CallProvider({ children }: { children: ReactNode }) {
     micMutedRef.current = muted
     await peer.setMicrophoneMuted(muted)
     setSession((current) => ({ ...current, micMuted: muted }))
+  }, [])
+
+  const toggleCamera = useCallback(async () => {
+    if (live.current.media !== 'video') return
+    if (phaseRef.current === 'idle' || phaseRef.current === 'ending' || phaseRef.current === 'incoming') return
+    const turningOn = cameraOffRef.current
+    const cameraPromise = turningOn ? requestCallCamera(videoQualityRef.current) : Promise.resolve(null)
+    try {
+      const track = await cameraPromise
+      const peer = live.current.peer
+      if (!peer) {
+        track?.stop()
+        return
+      }
+      await peer.setCameraTrack(track)
+      cameraOffRef.current = !turningOn
+      const localStream = peer?.localStream ?? null
+      setSession((current) => ({
+        ...current,
+        cameraOff: !turningOn,
+        localStream: localStream ? new MediaStream(localStream.getTracks()) : current.localStream,
+      }))
+    } catch (error) {
+      console.error(error)
+      setSession((current) => ({ ...current, error: callError(error) }))
+    }
   }, [])
 
   const declineCall = useCallback(async () => {
@@ -565,6 +614,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
           role: 'owner',
           media: data.media,
           callerName: data.callerName || 'Visitor',
+          codeId: typeof data.codeId === 'string' ? data.codeId : '',
           info: 'Incoming call',
         })
       })
@@ -580,6 +630,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     startCall,
     answerCall,
     toggleMic,
+    toggleCamera,
     declineCall,
     hangUp,
     startPresence,
@@ -594,6 +645,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         onHangUp={() => void hangUp()}
         onAnswer={(camera) => void answerCall({ camera })}
         onToggleMic={() => void toggleMic()}
+        onToggleCamera={() => void toggleCamera()}
         onDecline={() => void declineCall()}
       />
     </CallContext.Provider>

@@ -6,6 +6,33 @@ function videoConstraints(quality: VideoQuality): MediaTrackConstraints {
     : { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 25 } }
 }
 
+export function requestCallMedia(sendVideo: boolean, quality: VideoQuality): Promise<MediaStream> {
+  return navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    video: sendVideo ? videoConstraints(quality) : false,
+  })
+}
+
+export async function requestCallCamera(quality: VideoQuality): Promise<MediaStreamTrack> {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: videoConstraints(quality),
+  })
+  const track = stream.getVideoTracks()[0]
+  if (!track) throw new Error('No camera was found on this device.')
+  return track
+}
+
+export async function applyVideoQuality(stream: MediaStream, quality: VideoQuality) {
+  const track = stream.getVideoTracks()[0]
+  if (!track) return
+  try {
+    await track.applyConstraints(videoConstraints(quality))
+  } catch {
+    // The camera can keep the size it already opened with.
+  }
+}
+
 function preferH264(pc: RTCPeerConnection) {
   const capabilities = RTCRtpSender.getCapabilities?.('video')
   if (!capabilities) return
@@ -48,6 +75,7 @@ export class PeerCall {
   private linked = false
   private closed = false
   private quality: VideoQuality = 'standard'
+  private videoTransceiver: RTCRtpTransceiver | null = null
   private readonly onRemote: (stream: MediaStream) => void
   private readonly onLinked: () => void
   private readonly onFailed: () => void
@@ -70,7 +98,7 @@ export class PeerCall {
         }
       }
       this.gotRemote = true
-      this.onRemote(this.remoteStream)
+      this.onRemote(new MediaStream(this.remoteStream.getTracks()))
       this.markLinked()
     }
     this.pc.onconnectionstatechange = () => {
@@ -95,20 +123,38 @@ export class PeerCall {
     this.onLinked()
   }
 
-  async openMedia(sendVideo: boolean, quality: VideoQuality, receiveVideo: boolean): Promise<MediaStream> {
+  attachMedia(stream: MediaStream, quality: VideoQuality, receiveVideo: boolean) {
     this.quality = quality
-    this.localStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: sendVideo ? videoConstraints(quality) : false,
-    })
-    for (const track of this.localStream.getTracks()) {
-      this.pc.addTrack(track, this.localStream)
+    this.localStream = stream
+    for (const track of stream.getTracks()) {
+      this.pc.addTrack(track, stream)
     }
-    if (receiveVideo && !sendVideo) {
-      this.pc.addTransceiver('video', { direction: 'recvonly' })
-    }
+    if (receiveVideo) this.prepareVideoSend()
     preferH264(this.pc)
-    return this.localStream
+  }
+
+  private prepareVideoSend() {
+    const video = this.pc.getTransceivers().find((item) => {
+      const kind = item.sender.track?.kind ?? item.receiver.track?.kind
+      return kind === 'video'
+    })
+    if (video) {
+      video.direction = 'sendrecv'
+      this.videoTransceiver = video
+    }
+  }
+
+  async setCameraTrack(track: MediaStreamTrack | null) {
+    if (!this.localStream) return
+    this.prepareVideoSend()
+    for (const current of this.localStream.getVideoTracks()) {
+      this.localStream.removeTrack(current)
+      if (current !== track) current.stop()
+    }
+    if (track) this.localStream.addTrack(track)
+    const sender = this.videoTransceiver?.sender ?? this.pc.getSenders().find((item) => item.track?.kind === 'video')
+    if (sender) await sender.replaceTrack(track)
+    else if (track) this.pc.addTrack(track, this.localStream)
   }
 
   listenLocalCandidates(writer: (candidate: RTCIceCandidate) => void) {
@@ -127,6 +173,7 @@ export class PeerCall {
 
   async acceptOffer(offer: RTCSessionDescriptionInit): Promise<{ type: 'answer'; sdp: string }> {
     await this.setRemote(offer)
+    this.prepareVideoSend()
     preferH264(this.pc)
     const answer = await this.pc.createAnswer()
     await this.pc.setLocalDescription(answer)

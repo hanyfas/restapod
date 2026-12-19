@@ -10,11 +10,63 @@ export type WidgetType =
   | 'voice'
   | 'cloud_command'
   | 'chat'
+  | 'images'
+  | 'pdf'
+  | 'menu'
+  | 'text'
+  | 'data'
+
+export type DataSource = 'code'
+
+export type GalleryDisplay = 'inline' | 'page'
+export type GalleryFit = 'fit' | 'fill' | 'stretch'
+export type GallerySlideSeconds = 3 | 5 | 8 | 10
+export type GallerySlideEffect = 'cut' | 'push'
+export type TextFont = 'outfit' | 'fraunces' | 'lora' | 'merriweather' | 'playfair' | 'nunito' | 'roboto' | 'oswald'
+export type TextSize = 'sm' | 'md' | 'lg' | 'xl'
+export type TextAlign = 'left' | 'center' | 'right'
+
+export interface MenuCategory {
+  id: string
+  name: string
+}
+
+export interface MenuItem {
+  id: string
+  categoryId: string
+  name: string
+  description: string
+  price: string
+  imageUrl: string
+}
 
 export interface WidgetConfig {
   phone?: string
   prefill?: string
   command?: string
+  images?: string[]
+  pdfUrl?: string
+  pdfPath?: string
+  pages?: string[]
+  currency?: string
+  categories?: MenuCategory[]
+  items?: MenuItem[]
+  display?: GalleryDisplay
+  fit?: GalleryFit
+  autoSlide?: boolean
+  slideSeconds?: GallerySlideSeconds
+  slideEffect?: GallerySlideEffect
+  textHtml?: string
+  textFont?: TextFont
+  textSize?: TextSize
+  textAlign?: TextAlign
+  color?: string
+  dataSource?: DataSource
+}
+
+export interface SubQr {
+  id: string
+  identifier: string
 }
 
 export interface Widget {
@@ -22,6 +74,7 @@ export interface Widget {
   type: WidgetType
   label: string
   order: number
+  hidden?: boolean
   config: WidgetConfig
 }
 
@@ -52,6 +105,7 @@ export interface PageDoc {
   theme: Theme
   widgets: Widget[]
   allowedCommands: Record<string, string>
+  subQrs: SubQr[]
 }
 
 export interface PageRecord extends Omit<PageDoc, 'createdAt' | 'updatedAt'> {
@@ -78,6 +132,7 @@ export interface InboxDoc {
   callStatus: string
   command: string
   callId: string
+  codeId: string
   createdAt: Timestamp
   read: boolean
 }
@@ -99,6 +154,7 @@ export interface CallDoc {
   ownerId: string
   callerId: string
   callerName: string
+  codeId: string
   media: CallMedia
   videoQuality: VideoQuality
   status: CallStatus

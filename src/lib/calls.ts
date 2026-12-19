@@ -64,6 +64,7 @@ export async function settleCall(callId: string, nextStatus: 'ended' | 'missed' 
         callStatus: status,
         command: '',
         callId,
+        codeId: typeof data.codeId === 'string' ? data.codeId : '',
         createdAt: serverTimestamp(),
         read: false,
       })

@@ -4,8 +4,6 @@ import { PageCanvas } from '../components/PageCanvas'
 import { errorMessage } from '../lib/errors'
 import { uploadOwnerImage } from '../lib/media'
 import { draftFromPage, savePage, type PageDraft } from '../lib/pages'
-import type { Widget } from '../lib/types'
-import { createWidget, moveWidget, widgetCatalog } from '../lib/widgets'
 import { useOwnerPage } from './AppLayout'
 
 export function EditorPage() {
@@ -13,7 +11,6 @@ export function EditorPage() {
   const { page } = useOwnerPage()
   const [draft, setDraft] = useState<PageDraft | null>(null)
   const [savedSlug, setSavedSlug] = useState<string | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -33,21 +30,9 @@ export function EditorPage() {
   const pageDraft = draft
   const owner = user
   const currentSlug = savedSlug
-  const selected = pageDraft.widgets.find((widget) => widget.id === selectedId) ?? null
 
   function updateDraft(patch: Partial<PageDraft>) {
     setDraft((current) => (current ? { ...current, ...patch } : current))
-    setStatus('')
-  }
-
-  function updateWidget(id: string, patch: Partial<Widget>) {
-    setDraft((current) => {
-      if (!current) return current
-      return {
-        ...current,
-        widgets: current.widgets.map((widget) => (widget.id === id ? { ...widget, ...patch, config: patch.config ?? widget.config } : widget)),
-      }
-    })
     setStatus('')
   }
 
@@ -147,101 +132,8 @@ export function EditorPage() {
             </button>
           )}
         </section>
-
-        <section className="mb-6 rounded-[1.5rem] bg-stone-900 p-4 sm:p-5">
-          <h2 className="mb-3 text-sm uppercase tracking-[0.16em] text-stone-400">Calls</h2>
-          <label className="block text-sm text-stone-300">
-            Video quality
-            <select
-              value={draft.videoQuality}
-              data-testid="video-quality"
-              onChange={(event) => updateDraft({ videoQuality: event.target.value === 'high' ? 'high' : 'standard' })}
-              className="mt-1 w-full rounded-2xl bg-stone-950 px-4 py-3 text-stone-50"
-            >
-              <option value="standard">Standard · 540p</option>
-              <option value="high">High · 720p</option>
-            </select>
-          </label>
-          <p className="mt-2 text-sm text-stone-400">High uses more data. Both sides of a video call use the saved choice.</p>
-        </section>
-
-        <section className="mb-6 rounded-[1.5rem] bg-stone-900 p-4 sm:p-5">
-          <h2 className="mb-3 text-sm uppercase tracking-[0.16em] text-stone-400">Widgets</h2>
-          <ul className="flex flex-col gap-2">
-            {draft.widgets.map((widget) => (
-              <li key={widget.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
-                <button type="button" className="min-w-0 truncate rounded-2xl bg-stone-950 px-4 py-3 text-left" onClick={() => setSelectedId(widget.id)} data-testid={`select-${widget.type}`}>
-                  {widget.label}
-                </button>
-                <button type="button" aria-label={`Move up ${widget.label}`} className="min-h-11 rounded-full bg-stone-950 px-3 py-2 text-sm" onClick={() => updateDraft({ widgets: moveWidget(draft.widgets, widget.id, -1) })}>
-                  Up
-                </button>
-                <button type="button" aria-label={`Move down ${widget.label}`} className="min-h-11 rounded-full bg-stone-950 px-3 py-2 text-sm" onClick={() => updateDraft({ widgets: moveWidget(draft.widgets, widget.id, 1) })}>
-                  Down
-                </button>
-              </li>
-            ))}
-          </ul>
-          {selected && (
-            <div className="mt-4 rounded-2xl bg-stone-950 p-4" data-testid="widget-settings">
-              <label className="block text-sm text-stone-300">
-                Label
-                <input value={selected.label} data-testid="widget-label" onChange={(event) => updateWidget(selected.id, { label: event.target.value })} className="mt-1 w-full rounded-xl bg-stone-900 px-3 py-2 text-stone-50" />
-              </label>
-              {selected.type === 'whatsapp' && (
-                <>
-                  <label className="mt-3 block text-sm text-stone-300">
-                    WhatsApp number
-                    <input value={selected.config.phone ?? ''} inputMode="tel" data-testid="whatsapp-phone" onChange={(event) => updateWidget(selected.id, { config: { ...selected.config, phone: event.target.value } })} className="mt-1 w-full rounded-xl bg-stone-900 px-3 py-2 text-stone-50" placeholder="971501234567" />
-                  </label>
-                  <label className="mt-3 block text-sm text-stone-300">
-                    Prefilled message
-                    <input value={selected.config.prefill ?? ''} data-testid="whatsapp-prefill" onChange={(event) => updateWidget(selected.id, { config: { ...selected.config, prefill: event.target.value } })} className="mt-1 w-full rounded-xl bg-stone-900 px-3 py-2 text-stone-50" />
-                  </label>
-                </>
-              )}
-              {selected.type === 'cloud_command' && (
-                <label className="mt-3 block text-sm text-stone-300">
-                  Command key
-                  <input value={selected.config.command ?? ''} data-testid="command-key" onChange={(event) => updateWidget(selected.id, { config: { ...selected.config, command: event.target.value } })} className="mt-1 w-full rounded-xl bg-stone-900 px-3 py-2 text-stone-50" placeholder="open_door" />
-                </label>
-              )}
-              <button
-                type="button"
-                className="mt-3 text-sm text-red-300"
-                data-testid="remove-widget"
-                onClick={() => {
-                  updateDraft({ widgets: draft.widgets.filter((widget) => widget.id !== selected.id).map((widget, order) => ({ ...widget, order })) })
-                  setSelectedId(null)
-                }}
-              >
-                Remove widget
-              </button>
-            </div>
-          )}
-          <div className="mt-4">
-            <h3 className="mb-2 text-sm text-stone-400">Add widget</h3>
-            <div className="flex flex-wrap gap-2">
-              {widgetCatalog.map((kind) => (
-                <button
-                  key={kind.type}
-                  type="button"
-                  data-testid={`add-${kind.type}`}
-                  className="rounded-full bg-stone-100 px-3 py-2 text-sm text-stone-950"
-                  onClick={() => {
-                    const widget = createWidget(kind.type, draft.widgets.length)
-                    updateDraft({ widgets: [...draft.widgets, widget] })
-                    setSelectedId(widget.id)
-                  }}
-                >
-                  {kind.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </section>
       </div>
-      <div className="order-1 lg:sticky lg:top-24 lg:order-2">
+      <div className="order-1 lg:sticky lg:top-28 lg:order-2">
         <PageCanvas
           title={draft.title || 'Untitled'}
           greeting={draft.greeting}
@@ -249,8 +141,7 @@ export function EditorPage() {
           theme={draft.theme}
           widgets={draft.widgets}
           mode="preview"
-          selectedId={selectedId ?? undefined}
-          onWidget={(widget) => setSelectedId(widget.id)}
+          onWidget={() => undefined}
         />
       </div>
     </div>

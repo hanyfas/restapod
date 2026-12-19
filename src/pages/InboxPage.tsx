@@ -29,7 +29,7 @@ export function InboxPage() {
           <li key={item.id} className="rounded-[1.5rem] bg-stone-900 p-4 text-stone-100 sm:p-5" data-testid="inbox-item">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
-                <p className="text-sm text-stone-400">{item.callerName} · {labelFor(item.type)}</p>
+                <p className="text-sm text-stone-400">{item.callerName} · {labelFor(item.type)}{item.codeId ? ` · ${item.codeId}` : ''}</p>
                 {item.text && <p className="mt-2 whitespace-pre-wrap break-words">{item.text}</p>}
                 {item.command && <p className="mt-2 text-sm text-orange-200">Command: {item.command}</p>}
               </div>

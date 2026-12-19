@@ -18,6 +18,7 @@ export interface ChatThread {
   id: string
   visitorId: string
   visitorName: string
+  codeId: string
   lastText: string
   lastAt: Timestamp | null
   ownerUnread: boolean
@@ -37,6 +38,7 @@ function threadFrom(id: string, data: Record<string, unknown>): ChatThread {
     id,
     visitorId: String(data.visitorId ?? id),
     visitorName: String(data.visitorName ?? 'Visitor'),
+    codeId: String(data.codeId ?? ''),
     lastText: String(data.lastText ?? ''),
     lastAt: (data.lastAt as Timestamp | null) ?? null,
     ownerUnread: data.ownerUnread === true,
@@ -69,7 +71,7 @@ export function watchChatMessages(pageId: string, visitorId: string, onMessages:
   })
 }
 
-export async function sendVisitorChat(pageId: string, visitorId: string, visitorName: string, text: string) {
+export async function sendVisitorChat(pageId: string, visitorId: string, visitorName: string, text: string, codeId = '') {
   const body = text.trim()
   if (!body) throw new Error('Write a message first.')
   if (body.length > 2000) throw new Error('Keep the message under 2000 characters.')
@@ -80,6 +82,7 @@ export async function sendVisitorChat(pageId: string, visitorId: string, visitor
     await setDoc(threadRef, {
       visitorId,
       visitorName,
+      codeId,
       lastText: body,
       lastAt: serverTimestamp(),
       ownerUnread: true,
@@ -88,6 +91,7 @@ export async function sendVisitorChat(pageId: string, visitorId: string, visitor
   } else {
     await updateDoc(threadRef, {
       visitorName,
+      codeId,
       lastText: body,
       lastAt: serverTimestamp(),
       ownerUnread: true,

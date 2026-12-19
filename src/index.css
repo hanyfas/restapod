@@ -33,3 +33,60 @@ textarea {
 .font-display {
   font-family: var(--font-display);
 }
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes slider-push-in-next {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes slider-push-out-next {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
+}
+
+@keyframes slider-push-in-prev {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes slider-push-out-prev {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+
+.slider-push-in-next { animation: slider-push-in-next 420ms ease; }
+.slider-push-out-next { animation: slider-push-out-next 420ms ease; }
+.slider-push-in-prev { animation: slider-push-in-prev 420ms ease; }
+.slider-push-out-prev { animation: slider-push-out-prev 420ms ease; }
+
+.text-block p + p,
+.text-block ul,
+.text-block ol {
+  margin-top: 0.5rem;
+}
+
+.text-block ul,
+.text-block ol {
+  padding-left: 1.25rem;
+}
+
+.text-block ul { list-style: disc; }
+.text-block ol { list-style: decimal; }
+
+@media (prefers-reduced-motion: reduce) {
+  .slider-push-in-next,
+  .slider-push-out-next,
+  .slider-push-in-prev,
+  .slider-push-out-prev {
+    animation: none;
+  }
+}
